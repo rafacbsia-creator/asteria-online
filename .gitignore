@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+
+# Dados locais, sessões e credenciais nunca devem entrar no histórico Git.
+data/*.sqlite
+data/*.sqlite-*
+data/*.json
+data/backup-*/
+
+# Evidências e arquivos temporários locais.
+auth-verification.png
+*.log

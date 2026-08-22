@@ -1,0 +1,341 @@
+/* Asteria UI System v1 — camada final e única de padronização */
+:root {
+  --ui-font: Verdana, Tahoma, "Segoe UI", sans-serif;
+  --ui-display: Georgia, "Times New Roman", serif;
+  --ui-mono: Consolas, "Courier New", monospace;
+  --ui-bg-0: #111516;
+  --ui-bg-1: #1c2122;
+  --ui-bg-2: #292f30;
+  --ui-bg-3: #394041;
+  --ui-line: #0a0d0e;
+  --ui-line-soft: #555d5d;
+  --ui-text: #eee8d9;
+  --ui-muted: #aaa99f;
+  --ui-gold: #d6b45e;
+  --ui-gold-light: #f2d886;
+  --ui-cyan: #75d9ef;
+  --ui-green: #65d887;
+  --ui-red: #d36a62;
+  --ui-shadow: 0 10px 28px rgba(0, 0, 0, .48);
+  --ui-inset: inset 0 0 0 1px rgba(255, 255, 255, .09);
+  --ui-radius: 3px;
+  --ui-control-h: 34px;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, button, input, select, textarea {
+  font-family: var(--ui-font) !important;
+  font-size: 13px;
+}
+
+body { color: var(--ui-text); }
+
+h1, h2, h3,
+.panel h1, .panel h2, .card h2 {
+  margin: 0;
+  color: var(--ui-text) !important;
+  font-family: var(--ui-display) !important;
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: .01em !important;
+  text-shadow: 1px 2px 0 #000;
+}
+
+h1, .panel h1 { font-size: 28px !important; }
+h2, .panel h2, .card h2 { font-size: 18px !important; }
+
+p, label, small, span { line-height: 1.4; }
+.intro { color: #c8c6bb !important; font-size: 13px !important; line-height: 1.55; }
+.muted, .hint { color: var(--ui-muted) !important; font-size: 11px !important; }
+
+.eyebrow,
+.eyebrow.small,
+.skill-section-title,
+.mini-map-title {
+  margin: 0 0 5px;
+  color: var(--ui-gold) !important;
+  font-family: var(--ui-font) !important;
+  font-size: 10px !important;
+  font-weight: 900 !important;
+  line-height: 1.2;
+  letter-spacing: .13em !important;
+  text-transform: uppercase;
+  text-shadow: 1px 1px 0 #000;
+}
+
+/* Superfícies */
+.panel,
+.card,
+.tibia-panel,
+#inventory,
+#skills-panel,
+#progress-panel,
+#settings-panel,
+#death-panel,
+.saved-characters,
+#equipment-layout,
+.paper-doll,
+.inventory-wallet {
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  background: linear-gradient(180deg, rgba(59, 65, 66, .98), rgba(31, 36, 37, .98)) !important;
+  box-shadow: var(--ui-inset), var(--ui-shadow) !important;
+}
+
+.panel::before { display: none !important; }
+
+.panel-header {
+  min-height: 42px;
+  margin: -2px -2px 12px !important;
+  padding: 9px 10px !important;
+  align-items: center !important;
+  border: 2px solid var(--ui-line);
+  border-radius: var(--ui-radius) var(--ui-radius) 0 0;
+  background: linear-gradient(180deg, #444b4c, #292f30) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+
+.panel-header.compact {
+  min-height: 34px;
+  margin: 0 0 8px !important;
+  padding: 6px 8px !important;
+}
+
+/* Campos */
+label {
+  color: #d3d0c6 !important;
+  font-size: 11px !important;
+  font-weight: 700;
+}
+
+input:not([type="checkbox"]):not([type="range"]):not([type="hidden"]),
+select,
+textarea {
+  width: 100%;
+  min-height: var(--ui-control-h);
+  padding: 7px 9px !important;
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  outline: none;
+  color: var(--ui-text) !important;
+  background: #15191a !important;
+  box-shadow: var(--ui-inset), inset 0 2px 5px rgba(0, 0, 0, .45) !important;
+}
+
+input::placeholder, textarea::placeholder { color: #777b77 !important; }
+input:focus, select:focus, textarea:focus,
+.login-input-wrap:focus-within {
+  border-color: var(--ui-gold) !important;
+  box-shadow: 0 0 0 2px rgba(214, 180, 94, .22), inset 0 2px 5px rgba(0, 0, 0, .45) !important;
+}
+
+input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--ui-gold);
+}
+
+input[type="range"] { accent-color: var(--ui-gold); }
+
+/* Botões */
+button {
+  min-height: var(--ui-control-h);
+  padding: 7px 12px !important;
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  color: var(--ui-text) !important;
+  background: linear-gradient(180deg, #4a5152, #292f30) !important;
+  box-shadow: var(--ui-inset), 0 2px 5px rgba(0, 0, 0, .35) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  line-height: 1.15;
+  text-shadow: 1px 1px 0 #000;
+  cursor: pointer;
+  transition: filter .12s ease, transform .08s ease, border-color .12s ease;
+}
+
+button:hover:not(:disabled) {
+  border-color: #7d7252 !important;
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+
+button:active:not(:disabled) { transform: translateY(1px); filter: brightness(.94); }
+button:focus-visible { outline: 2px solid var(--ui-gold-light); outline-offset: 2px; }
+button:disabled { opacity: .48; cursor: not-allowed; filter: grayscale(.5); }
+
+#login-button,
+#join-button,
+#respawn-button,
+#chat-form button {
+  color: #201707 !important;
+  border-color: #5f481c !important;
+  background: linear-gradient(180deg, var(--ui-gold-light), #b9852c) !important;
+  text-shadow: 0 1px rgba(255, 255, 255, .28) !important;
+}
+
+.ghost-button { background: linear-gradient(180deg, #414849, #24292a) !important; }
+.ghost-button.danger,
+.delete-character-button {
+  color: #ffd9d4 !important;
+  border-color: #5c211f !important;
+  background: linear-gradient(180deg, #713b36, #3b201f) !important;
+}
+
+/* Login: exterior limpo, formulário no mesmo padrão das janelas */
+#login-panel {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+#login-panel .login-card-top { align-items: center; }
+#login-panel .login-mark {
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  color: var(--ui-gold-light) !important;
+  background: linear-gradient(180deg, #394041, #1a1f20) !important;
+  box-shadow: var(--ui-inset), 0 5px 12px rgba(0, 0, 0, .42) !important;
+  font-family: var(--ui-display) !important;
+}
+
+#login-panel .login-form-box {
+  display: grid;
+  gap: 10px;
+  padding: 12px !important;
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  background: linear-gradient(180deg, #33393a, #222728) !important;
+  box-shadow: var(--ui-inset), 0 5px 18px rgba(0, 0, 0, .38) !important;
+}
+
+#login-panel .login-field-title { color: var(--ui-gold-light) !important; font-size: 10px !important; }
+#login-panel .login-input-wrap {
+  min-height: var(--ui-control-h) !important;
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  background: #15191a !important;
+  box-shadow: var(--ui-inset), inset 0 2px 5px rgba(0, 0, 0, .4) !important;
+}
+#login-panel .login-input-wrap input { min-height: 30px !important; border: 0 !important; box-shadow: none !important; }
+#login-panel .login-actions { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 6px; }
+#login-panel .login-footer-note { color: #858b86 !important; font-size: 10px !important; }
+
+/* Seleção de personagem */
+#character-panel { border-radius: var(--ui-radius) !important; }
+.saved-character-card,
+.class-card,
+#character-preview-card,
+.empty-state {
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  color: var(--ui-text) !important;
+  background: linear-gradient(180deg, #353b3c, #232829) !important;
+  box-shadow: var(--ui-inset), 0 3px 8px rgba(0, 0, 0, .28) !important;
+}
+
+.class-card { min-height: 72px; text-align: left; }
+.class-card.selected,
+.saved-character-card:focus-within {
+  border-color: var(--ui-gold) !important;
+  background: linear-gradient(180deg, #4a4637, #292a26) !important;
+}
+.class-card small { color: var(--ui-muted) !important; font-size: 10px !important; }
+.saved-character-select { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+
+/* Janelas e caixas internas do jogo */
+#inventory, #skills-panel, #progress-panel, #settings-panel { padding: 10px !important; }
+#equipment-layout, .paper-doll, .inventory-wallet {
+  background: linear-gradient(180deg, #272c2d, #171b1c) !important;
+  box-shadow: var(--ui-inset), inset 0 5px 16px rgba(0, 0, 0, .28) !important;
+}
+
+.equip-slot,
+.item-slot,
+.skill-button,
+.equipment-chip,
+.condition,
+.floor-button {
+  border: 2px solid var(--ui-line) !important;
+  border-radius: var(--ui-radius) !important;
+  color: var(--ui-text) !important;
+  background: linear-gradient(180deg, #33393a, #202526) !important;
+  box-shadow: var(--ui-inset), inset 0 3px 8px rgba(0, 0, 0, .3) !important;
+}
+
+.item-slot { padding: 4px !important; }
+.item-slot:hover { border-color: var(--ui-gold) !important; }
+.rarity-incomum { border-color: #4c8c63 !important; }
+.rarity-raro { border-color: #625394 !important; }
+.rarity-épico { border-color: #9d5eaf !important; }
+
+.skill-key {
+  border: 1px solid #0b0e0f !important;
+  border-radius: 2px !important;
+  color: #17130a !important;
+  background: var(--ui-gold) !important;
+  text-shadow: none !important;
+}
+
+.condition { color: #e7e0cc !important; }
+.floor-button.active { border-color: var(--ui-gold) !important; color: var(--ui-gold-light) !important; }
+
+.progress-stat,
+.achievement,
+.history-entry,
+.skill-row-stat,
+.check-row {
+  border-color: rgba(255, 255, 255, .08) !important;
+  color: var(--ui-text) !important;
+}
+
+.bar, .skill-meter {
+  overflow: hidden;
+  border: 1px solid var(--ui-line) !important;
+  border-radius: 2px !important;
+  background: #15191a !important;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .5) !important;
+}
+
+/* HUD, chat e abas */
+#right-sidebar,
+#bottom-console,
+#skillbar {
+  border-color: var(--ui-line) !important;
+  background: linear-gradient(180deg, #363c3d, #222728) !important;
+  box-shadow: var(--ui-inset) !important;
+}
+
+.console-tabs span {
+  height: 26px;
+  padding: 5px 10px !important;
+  border-right: 1px solid var(--ui-line) !important;
+  color: #d8d4c9 !important;
+  background: linear-gradient(180deg, #3c4344, #282d2e) !important;
+  font-size: 11px !important;
+  font-weight: 800;
+}
+
+#chat-log {
+  color: #dedbd1 !important;
+  font-family: var(--ui-mono) !important;
+  font-size: 11px !important;
+}
+
+#chat-input { min-height: 28px !important; height: 28px !important; }
+.game-menu-button { min-height: 32px !important; }
+
+/* Scrollbars coerentes */
+* { scrollbar-width: thin; scrollbar-color: #777d79 #1a1e1f; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: #171b1c; }
+*::-webkit-scrollbar-thumb { border: 2px solid #171b1c; background: #626966; }
+*::-webkit-scrollbar-thumb:hover { background: #7a817d; }
+
+@media (max-width: 700px) {
+  h1, .panel h1 { font-size: 24px !important; }
+  #login-panel .login-actions { grid-template-columns: 1fr; }
+  .panel-header { align-items: flex-start !important; }
+}

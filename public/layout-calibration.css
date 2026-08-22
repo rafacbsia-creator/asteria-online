@@ -1,0 +1,243 @@
+/* Geometria final compacta do cliente. Carregado por último. */
+body.game-active #game-shell {
+  --side-width: 196px;
+  --client-gap: 6px;
+}
+
+body.game-active #game {
+  width: calc(100vw - var(--side-width) - 22px) !important;
+  height: calc(100vh - 202px) !important;
+}
+
+body.game-active #top-bars {
+  width: calc(100vw - var(--side-width) - 22px) !important;
+}
+
+body.game-active #right-sidebar {
+  width: var(--side-width) !important;
+  padding: 4px !important;
+  gap: 4px !important;
+}
+
+body.game-active #right-sidebar .card,
+body.game-active #minimap-panel {
+  padding: 6px !important;
+}
+
+body.game-active #minimap {
+  height: 102px !important;
+}
+
+body.game-active #hero-card {
+  font-size: 11px !important;
+}
+
+body.game-active .hero-avatar {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+body.game-active .hero-top h2 {
+  max-width: 108px !important;
+  font-size: 16px !important;
+}
+
+body.game-active .stat-line,
+body.game-active .equipment-line,
+body.game-active #hud .card p {
+  font-size: 11px !important;
+}
+
+body.game-active .floor-switch {
+  grid-template-columns: 38px repeat(4, minmax(0, 1fr)) !important;
+  gap: 3px !important;
+}
+
+body.game-active .floor-button {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 25px !important;
+  padding: 0 !important;
+  font-size: 10px !important;
+}
+
+body.game-active #bottom-console {
+  right: calc(var(--side-width) + 14px) !important;
+  height: 104px !important;
+}
+
+body.game-active #chat-log {
+  height: 44px !important;
+  font-size: 10px !important;
+}
+
+body.game-active #skillbar {
+  right: calc(var(--side-width) + 14px) !important;
+  bottom: 114px !important;
+  grid-template-columns: repeat(14, 42px) !important;
+  gap: 3px !important;
+  padding: 4px !important;
+  overflow-x: hidden !important;
+}
+
+body.game-active .skill-button {
+  width: 42px !important;
+  min-height: 42px !important;
+  padding: 3px !important;
+  font-size: 10px !important;
+}
+
+body.game-active #command-dock {
+  position: absolute;
+  top: 50px;
+  right: calc(var(--side-width) + 16px);
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(2, 38px);
+  gap: 3px;
+  padding: 4px;
+  border: 1px solid #080a0a;
+  background: rgba(27, 31, 32, .92);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.38);
+}
+
+body.game-active #command-dock.hidden { display: none !important; }
+
+body.game-active #command-dock button {
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  display: grid;
+  place-items: center;
+  gap: 0;
+  padding: 2px !important;
+  border-radius: 2px !important;
+  color: #e7e2d6 !important;
+  background: linear-gradient(180deg, #3b4243, #202526) !important;
+}
+
+body.game-active #command-dock button:hover,
+body.game-active #command-dock button.active {
+  border-color: #d4ae55 !important;
+  color: #fff0bc !important;
+  background: linear-gradient(180deg, #514a35, #2b2921) !important;
+}
+
+body.game-active #command-dock button span {
+  font-size: 15px;
+  line-height: 15px;
+}
+
+body.game-active #command-dock button small {
+  font: 800 8px Verdana, sans-serif;
+  line-height: 9px;
+}
+
+body.game-active .game-menu-button {
+  display: none !important;
+}
+
+.database-test-link {
+  grid-column: 1 / -1;
+  min-height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #0d0f10;
+  color: #f4df9b;
+  background: linear-gradient(180deg, #3d4445, #222728);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+  font: 800 11px Verdana, sans-serif;
+  text-decoration: none;
+}
+
+.database-test-link:hover { border-color: #d4ae55; color: #fff0bc; }
+
+@media (max-width: 920px) {
+  body.game-active #game {
+    width: calc(100vw - 16px) !important;
+    height: calc(100vh - 194px) !important;
+  }
+
+  body.game-active #command-dock {
+    right: 14px;
+  }
+
+  body.game-active #bottom-console,
+  body.game-active #skillbar {
+    right: 8px !important;
+  }
+}
+
+@media (max-width: 680px) {
+  body.game-active #command-dock {
+    top: 48px;
+    grid-template-columns: repeat(6, 34px);
+  }
+
+  body.game-active #command-dock button {
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+  }
+}
+
+/* Pontos manuais, PvP e console de mensagens */
+.attribute-row {
+  display: grid;
+  grid-template-columns: 1fr 32px;
+  gap: 8px;
+  align-items: center;
+  padding: 7px;
+  margin: 4px 0;
+  border: 1px solid #111;
+  background: linear-gradient(180deg, #343a3b, #242829);
+}
+
+.attribute-row strong,
+.attribute-row small { display: block; }
+.attribute-row small { margin-top: 2px; color: #aeb5b2; font-size: 10px; }
+.attribute-row button { width: 30px; min-width: 30px; height: 30px; padding: 0; color: #18130a; background: linear-gradient(#ffe08a, #bd8423); font-weight: 900; }
+.attribute-row button:disabled { filter: grayscale(1); opacity: .45; }
+.skill-points-summary { display: flex; align-items: baseline; gap: 7px; padding: 8px; color: #e8d38f; background: #171b1c; border: 1px solid #080909; }
+.skill-points-summary strong { font-size: 20px; color: #ffd35f; }
+
+.pvp-toggle { width: 100%; margin: 6px 0 0; min-height: 30px; color: #d7dedb; background: linear-gradient(#414849, #282d2e); border: 1px solid #111; }
+.pvp-toggle.active { color: #fff; background: linear-gradient(#8b3030, #4a1717); box-shadow: inset 0 0 0 1px #b85a4d; }
+.pvp-toggle:disabled { opacity: .62; }
+.pvp-help { display: block; margin: 3px 0 6px; color: #aeb6b2; font-size: 9px; line-height: 1.25; }
+
+.console-tabs button {
+  min-width: 104px;
+  height: 24px;
+  padding: 3px 10px;
+  border: 0;
+  border-right: 1px solid #111;
+  border-radius: 0;
+  color: #d7d7d2;
+  background: linear-gradient(#3b4142, #292d2e);
+  font-size: 11px;
+  font-weight: 800;
+}
+.console-tabs button.active { color: #ffe192; background: linear-gradient(#4d5351, #343938); box-shadow: inset 0 -2px #d1a640; }
+.chat-title { display: flex !important; justify-content: space-between; margin: 0 0 3px; color: #d8d2bf; font-size: 10px; }
+#chat-status { color: #8f9894; }
+#chat-log { height: 58px !important; overflow-y: auto; }
+.chat-message { display: grid; grid-template-columns: 38px max-content 1fr; gap: 6px; align-items: baseline; line-height: 1.35; }
+.chat-message time { color: #727c78; font-size: 9px; }
+.chat-message strong { color: #82d6ff; }
+.chat-message.system strong { color: #ffc65c; }
+.chat-message.pvp strong { color: #ff7267; }
+.chat-message span { color: #dddcd4; overflow-wrap: anywhere; }
+.chat-empty { padding: 8px; color: #838b87; font-style: italic; }
+#chat-form { position: relative; display: grid; grid-template-columns: 1fr 45px 66px; gap: 5px; }
+#chat-counter { align-self: center; color: #7f8985; font: 10px Consolas, monospace; text-align: center; }
+
+body.game-active #game { cursor: crosshair; }
+.skill-button[data-skill-key] { cursor: pointer; }
+.skill-button.selected {
+  border-color: #f1c957 !important;
+  box-shadow: inset 0 0 0 1px #fff0a0, 0 0 7px rgba(255, 205, 72, .55) !important;
+}
+.skill-button.selected .skill-key { color: #fff2a5; }

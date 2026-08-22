@@ -1,0 +1,15 @@
+{
+  "name": "rpg-mmo-starter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Protótipo inicial de RPG MMO 2D no navegador, sem dependências externas.",
+  "scripts": {
+    "start": "node server/index.js",
+    "check": "node server/smoke-test.js",
+    "cleanup-tests": "node server/cleanup-test-data.js",
+    "reset-password": "node server/reset-password.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

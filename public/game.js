@@ -1,0 +1,2536 @@
+const canvas = document.querySelector("#game");
+const ctx = canvas.getContext("2d");
+const minimapCanvas = document.querySelector("#minimap");
+const minimapCtx = minimapCanvas?.getContext("2d");
+
+const loginPanel = document.querySelector("#login-panel");
+const characterPanel = document.querySelector("#character-panel");
+const accountInput = document.querySelector("#account-input");
+const passwordInput = document.querySelector("#password-input");
+const loginButton = document.querySelector("#login-button");
+const signupButton = document.querySelector("#signup-button");
+const loginMessage = document.querySelector("#login-message");
+const settingsButton = document.querySelector("#settings-button");
+const backLoginButton = document.querySelector("#back-login-button");
+const refreshCharactersButton = document.querySelector("#refresh-characters-button");
+const savedCharacterList = document.querySelector("#saved-character-list");
+const settingsPanel = document.querySelector("#settings-panel");
+const closeSettingsButton = document.querySelector("#close-settings-button");
+const gameMenuButton = document.querySelector("#game-menu-button");
+const commandDock = document.querySelector("#command-dock");
+const backCharacterButton = document.querySelector("#back-character-button");
+const logoutButton = document.querySelector("#logout-button");
+const showSafeAreaInput = document.querySelector("#show-safe-area-input");
+const showHudInput = document.querySelector("#show-hud-input");
+const showChatInput = document.querySelector("#show-chat-input");
+const showBarsInput = document.querySelector("#show-bars-input");
+const showSkillbarInput = document.querySelector("#show-skillbar-input");
+const showSkillsPanelInput = document.querySelector("#show-skills-panel-input");
+const skillsPanel = document.querySelector("#skills-panel");
+const skillsList = document.querySelector("#skills-list");
+const showNamesInput = document.querySelector("#show-names-input");
+const nameInput = document.querySelector("#name-input");
+const classInput = document.querySelector("#class-input");
+const joinButton = document.querySelector("#join-button");
+const classCards = document.querySelectorAll(".class-card");
+const previewAvatar = document.querySelector(".preview-avatar");
+const previewName = document.querySelector("#preview-name");
+const previewClass = document.querySelector("#preview-class");
+const hud = document.querySelector("#hud");
+const rightSidebar = document.querySelector("#right-sidebar");
+const bottomConsole = document.querySelector("#bottom-console");
+const heroCard = document.querySelector("#hero-card");
+const chatPanel = document.querySelector("#chat");
+const chatLog = document.querySelector("#chat-log");
+const chatForm = document.querySelector("#chat-form");
+const chatInput = document.querySelector("#chat-input");
+const chatCounter = document.querySelector("#chat-counter");
+const chatChannelTitle = document.querySelector("#chat-channel-title");
+const chatTabs = document.querySelector(".console-tabs");
+const inventoryPanel = document.querySelector("#inventory");
+const inventoryGrid = document.querySelector("#inventory-grid");
+const inventoryGold = document.querySelector("#inventory-gold");
+const skillbar = document.querySelector("#skillbar");
+const deathPanel = document.querySelector("#death-panel");
+const respawnButton = document.querySelector("#respawn-button");
+const progressPanel = document.querySelector("#progress-panel");
+const progressSummary = document.querySelector("#progress-summary");
+const achievementList = document.querySelector("#achievement-list");
+const historyList = document.querySelector("#history-list");
+const questsPanel = document.querySelector("#quests-panel");
+const questList = document.querySelector("#quest-list");
+const topBars = document.querySelector("#top-bars");
+const hpLabel = document.querySelector("#hp-label");
+const mpLabel = document.querySelector("#mp-label");
+
+const statusPill = document.createElement("div");
+statusPill.className = "connection-pill hidden";
+statusPill.textContent = "Conectando...";
+document.querySelector("#game-shell").appendChild(statusPill);
+
+const keys = new Set();
+let me = null;
+let ws = null;
+let world = { width: 2400, height: 1600, spawn: { x: 1200, y: 820 } };
+let state = { players: [], monsters: [], npcs: [], chat: [], effects: [] };
+let lastAttackAt = 0;
+let camera = { x: 0, y: 0, initialized: false };
+let clickDestination = null;
+let selectedSkillKey = "1";
+let pendingMouseSkill = null;
+let inventoryOpen = false;
+let progressOpen = false;
+let questsOpen = false;
+let reconnectAttempts = 0;
+let reconnectTimer = null;
+let lastStateAt = Date.now();
+let missingPlayerStates = 0;
+let playerRecoveryPromise = null;
+let activeChatChannel = "all";
+const pendingMessages = [];
+const settings = { showSafeArea: true, showHud: true, showChat: true, showBars: true, showSkillbar: true, showSkillsPanel: false, showNames: true };
+function isAuthScreenOpen() {
+  return !loginPanel.classList.contains("hidden") || !characterPanel.classList.contains("hidden");
+}
+
+function enterGameMode() {
+  loginPanel.classList.add("hidden");
+  characterPanel.classList.add("hidden");
+  settingsPanel.classList.add("hidden");
+  document.body.classList.add("game-active");
+  document.body.classList.remove("auth-active");
+  requestAnimationFrame(() => {
+    resize(true);
+    drawWorld();
+  });
+}
+
+function enterAuthMode() {
+  document.body.classList.add("auth-active");
+  document.body.classList.remove("game-active");
+}
+
+function closeFloatingGamePanels() {
+  inventoryOpen = false;
+  progressOpen = false;
+  questsOpen = false;
+  settings.showSkillsPanel = false;
+  inventoryPanel.classList.add("hidden");
+  progressPanel.classList.add("hidden");
+  questsPanel.classList.add("hidden");
+  skillsPanel.classList.add("hidden");
+  deathPanel.classList.add("hidden");
+  rightSidebar.classList.add("hidden");
+  bottomConsole.classList.add("hidden");
+  topBars.classList.add("hidden");
+  skillbar.classList.add("hidden");
+  gameMenuButton.classList.add("hidden");
+  commandDock.classList.add("hidden");
+}
+
+const classStyles = {
+  Guardião: { color: "#ffd36f", accent: "#fff0b0", icon: "🛡️", shape: "shield" },
+  Arcanista: { color: "#b58cff", accent: "#7de7ff", icon: "🔮", shape: "robe" },
+  Patrulheiro: { color: "#7ee58c", accent: "#d7ff9b", icon: "🏹", shape: "hood" },
+  Clérigo: { color: "#fff7c2", accent: "#8fffe0", icon: "✨", shape: "halo" },
+};
+
+const campDecor = [
+  { type: "temple", x: 1180, y: 715, size: 1, city: true },
+  { type: "market", x: 875, y: 835, size: 1, city: true },
+  { type: "forge", x: 1485, y: 845, size: 1, city: true },
+  { type: "gatehouse", x: 1180, y: 1090, size: 1, city: true },
+  { type: "wagon", x: 825, y: 960, size: 0.72, city: true },
+  { type: "crate", x: 980, y: 930, size: 0.7, city: true },
+  { type: "barrel", x: 950, y: 960, size: 0.72, city: true },
+  { type: "campfire", x: 1375, y: 970, size: 0.68, city: true },
+  { type: "crate", x: 1515, y: 965, size: 0.7, city: true },
+  { type: "sign", x: 1300, y: 1035, size: 0.72, city: true },
+];
+
+function activeSettlement() {
+  return world.floors?.find((floor) => Number(floor.id) === Number(me?.floor || 1))?.settlement || world.citadel;
+}
+
+function activeSettlementDecor() {
+  const city = activeSettlement();
+  if (!city) return [];
+  return campDecor.map((item) => ({ ...item, x: city.x + (item.x - 1180), y: city.y + (item.y - 840), theme: city.theme }));
+}
+
+const groundPebbles = Array.from({ length: 260 }, (_, index) => {
+  const a = Math.sin(index * 321) * 10000;
+  const b = Math.sin(index * 654) * 10000;
+  return {
+    x: 40 + (a - Math.floor(a)) * 3120,
+    y: 40 + (b - Math.floor(b)) * 2120,
+    r: 1 + (index % 3),
+    color: index % 4 === 0 ? "rgba(255,225,160,0.08)" : "rgba(0,0,0,0.10)",
+  };
+});
+
+const decor = Array.from({ length: 128 }, (_, index) => {
+  const seed = Math.sin(index * 999) * 10000;
+  const rand = seed - Math.floor(seed);
+  const seed2 = Math.sin(index * 733) * 10000;
+  const rand2 = seed2 - Math.floor(seed2);
+  return {
+    x: 80 + rand * 3040,
+    y: 80 + rand2 * 2040,
+    type: index % 11 === 0 ? "crystal" : index % 5 === 0 ? "stone" : "tree",
+    size: 0.75 + ((index * 37) % 60) / 100,
+  };
+});
+
+function resize(force = false) {
+  const ratio = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.floor(rect.width * ratio);
+  const height = Math.floor(rect.height * ratio);
+  if (!force && (width < 2 || height < 2)) return;
+  const fallbackWidth = Math.floor(Math.max(320, window.innerWidth - 250) * ratio);
+  const fallbackHeight = Math.floor(Math.max(240, window.innerHeight - 226) * ratio);
+  canvas.width = width >= 2 ? width : fallbackWidth;
+  canvas.height = height >= 2 ? height : fallbackHeight;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+const SESSION_STORAGE_KEY = "asteria.local.session";
+let supabaseConfig = null;
+let authSession = null;
+let refreshPromise = null;
+
+function saveSession(session) {
+  authSession = session || null;
+  if (authSession && !authSession.expires_at) {
+    authSession.expires_at = Math.floor(Date.now() / 1000) + Number(authSession.expires_in || 3600);
+  }
+  if (authSession) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(authSession));
+  else localStorage.removeItem(SESSION_STORAGE_KEY);
+}
+
+async function loadSupabaseConfig() {
+  if (supabaseConfig) return supabaseConfig;
+  const response = await fetch("/api/auth-config", { cache: "no-store" });
+  if (!response.ok) throw new Error("Configuração do Supabase indisponível.");
+  supabaseConfig = await response.json();
+  return supabaseConfig;
+}
+
+async function supabaseAuthRequest(path, body, accessToken) {
+  const config = await loadSupabaseConfig();
+  const response = await fetch(`${config.url}/auth/v1/${path}`, {
+    method: "POST",
+    headers: {
+      apikey: config.publishableKey,
+      Authorization: `Bearer ${accessToken || config.publishableKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body || {}),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.msg || payload.message || payload.error_description || "Falha na autenticação.");
+  return payload;
+}
+
+async function refreshSession() {
+  if (!authSession?.refresh_token) throw new Error("Faça login para continuar.");
+  if (!refreshPromise) {
+    refreshPromise = supabaseAuthRequest("token?grant_type=refresh_token", { refresh_token: authSession.refresh_token })
+      .then((session) => {
+        saveSession(session);
+        return session;
+      })
+      .catch((error) => {
+        saveSession(null);
+        throw error;
+      })
+      .finally(() => { refreshPromise = null; });
+  }
+  return refreshPromise;
+}
+
+async function accessToken(forceRefresh = false) {
+  if (!authSession) throw new Error("Faça login para continuar.");
+  const expiresSoon = Number(authSession.expires_at || 0) * 1000 < Date.now() + 60_000;
+  if (forceRefresh || expiresSoon) await refreshSession();
+  return authSession.access_token;
+}
+
+async function api(path, options = {}, retry = true) {
+  const token = await accessToken();
+  const response = await fetch(path, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {}),
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  if (response.status === 401 && retry && authSession?.refresh_token) {
+    await accessToken(true);
+    return api(path, options, false);
+  }
+  if (!response.ok) throw new Error(await response.text());
+  return response.json();
+}
+
+async function signOut() {
+  saveSession(null);
+}
+
+async function restoreSession() {
+  try {
+    const stored = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!stored) return;
+    authSession = JSON.parse(stored);
+    const profile = await api("/api/me");
+    const username = profile.user?.username || "Viajante";
+    accountInput.value = username;
+    nameInput.value = username;
+    updateCharacterPreview();
+    loginPanel.classList.add("hidden");
+    characterPanel.classList.remove("hidden");
+    await loadSavedCharacters();
+  } catch (_) {
+    saveSession(null);
+    loginPanel.classList.remove("hidden");
+    characterPanel.classList.add("hidden");
+  }
+}
+
+function friendlyError(error) {
+  try {
+    const parsed = JSON.parse(error.message);
+    return parsed.error || error.message;
+  } catch (_) {
+    return error.message || "Não foi possível validar a conta.";
+  }
+}
+
+function updateCharacterPreview() {
+  const style = classStyles[classInput.value] || classStyles.Guardião;
+  previewAvatar.textContent = "";
+  previewAvatar.dataset.class = classInput.value;
+  previewAvatar.classList.add("atlas-avatar");
+  previewName.textContent = nameInput.value || "Viajante";
+  previewClass.textContent = `${classInput.value} · corpo, arma e traje em camadas`;
+}
+
+function classIcon(className) {
+  return (classStyles[className] || classStyles.Guardião).icon;
+}
+
+async function loadSavedCharacters() {
+  const account = encodeURIComponent(accountInput.value.trim() || "");
+  savedCharacterList.innerHTML = `<div class="empty-state">Carregando personagens...</div>`;
+  try {
+    const payload = await api(`/api/characters?account=${account}`);
+    const characters = payload.characters || [];
+    if (!characters.length) {
+      savedCharacterList.innerHTML = `<div class="empty-state">Nenhum personagem salvo para esta conta. Crie um novo abaixo.</div>`;
+      return;
+    }
+    savedCharacterList.innerHTML = characters.map((character) => {
+      const last = character.lastHistory?.[0]?.text || "Sem histórico recente.";
+      return `
+        <article class="saved-character-card" data-key="${escapeHtml(character.key)}" data-name="${escapeHtml(character.name)}" data-class="${escapeHtml(character.className)}">
+          <button class="saved-character-select" type="button" aria-label="Selecionar ${escapeHtml(character.name)}">
+            <span class="saved-character-avatar atlas-avatar" data-class="${escapeHtml(character.className)}"></span>
+            <span class="saved-character-main">
+              <strong>${escapeHtml(character.name)} · ${escapeHtml(character.className)}</strong>
+              <span>Nível ${character.level} · ${character.gold} ouro · 🏆 ${character.achievementsCount}</span>
+              <span class="saved-character-history">${escapeHtml(last)}</span>
+            </span>
+            <span class="saved-character-meta">${character.stats?.kills || 0} abates<br>${character.inventoryCount || 0} itens</span>
+          </button>
+          <button class="delete-character-button" type="button" title="Excluir personagem">Excluir</button>
+        </article>`;
+    }).join("");
+  } catch (error) {
+    savedCharacterList.innerHTML = `<div class="empty-state">Não foi possível carregar personagens salvos.</div>`;
+  }
+}
+
+async function showCharacterSelect(mode = "signin") {
+  const username = accountInput.value.trim();
+  const password = passwordInput.value;
+  loginMessage.textContent = "";
+  loginMessage.classList.remove("error", "success");
+  if (username.length < 3) {
+    loginMessage.textContent = "Digite uma conta com pelo menos 3 caracteres.";
+    loginMessage.classList.add("error");
+    accountInput.focus();
+    return;
+  }
+  if (!password || password.length < 6) {
+    loginMessage.textContent = "A senha precisa ter pelo menos 6 caracteres.";
+    loginMessage.classList.add("error");
+    passwordInput.focus();
+    return;
+  }
+
+  loginButton.disabled = true;
+  signupButton.disabled = true;
+  loginButton.textContent = mode === "signup" ? "Criando conta..." : "Entrando...";
+  try {
+    const response = await fetch("/api/account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password, create: mode === "signup" }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || "Falha na autenticação local.");
+    const session = payload.session || (payload.access_token ? payload : null);
+    saveSession(session);
+    const displayUsername = payload.user?.user_metadata?.username || username;
+    accountInput.value = displayUsername;
+    nameInput.value = displayUsername.slice(0, 18);
+    passwordInput.value = "";
+    loginMessage.textContent = mode === "signup" ? "Conta criada e autenticada." : "Login realizado com segurança.";
+    loginMessage.classList.add("success");
+    updateCharacterPreview();
+    enterAuthMode();
+    loginPanel.classList.add("hidden");
+    characterPanel.classList.remove("hidden");
+    await loadSavedCharacters();
+  } catch (error) {
+    loginMessage.textContent = friendlyError(error);
+    loginMessage.classList.add("error");
+  } finally {
+    loginButton.disabled = false;
+    signupButton.disabled = false;
+    loginButton.textContent = "Entrar";
+  }
+}
+
+loginButton.addEventListener("click", () => showCharacterSelect("signin"));
+signupButton.addEventListener("click", () => showCharacterSelect("signup"));
+passwordInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") showCharacterSelect("signin");
+});
+accountInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") passwordInput.focus();
+});
+backLoginButton.addEventListener("click", async () => {
+  await signOut();
+  closeFloatingGamePanels();
+  enterAuthMode();
+  characterPanel.classList.add("hidden");
+  loginPanel.classList.remove("hidden");
+});
+
+refreshCharactersButton.addEventListener("click", loadSavedCharacters);
+savedCharacterList.addEventListener("click", async (event) => {
+  const card = event.target.closest(".saved-character-card");
+  if (!card) return;
+
+  if (event.target.closest(".delete-character-button")) {
+    const ok = confirm(`Excluir ${card.dataset.name} (${card.dataset.class})? Essa ação não pode ser desfeita.`);
+    if (!ok) return;
+    await api("/api/delete-character", {
+      method: "POST",
+      body: JSON.stringify({ key: card.dataset.key, name: card.dataset.name, className: card.dataset.class }),
+    });
+    await loadSavedCharacters();
+    return;
+  }
+
+  nameInput.value = card.dataset.name;
+  classInput.value = card.dataset.class;
+  classCards.forEach((item) => item.classList.toggle("selected", item.dataset.class === classInput.value));
+  updateCharacterPreview();
+});
+
+settingsButton.addEventListener("click", () => settingsPanel.classList.remove("hidden"));
+gameMenuButton.addEventListener("click", () => settingsPanel.classList.remove("hidden"));
+closeSettingsButton.addEventListener("click", () => settingsPanel.classList.add("hidden"));
+function disconnectFromWorld() {
+  me = null;
+  clearTimeout(reconnectTimer);
+  reconnectTimer = null;
+  pendingMessages.length = 0;
+  if (ws) {
+    try { ws.close(1000, "leaving"); } catch (_) {}
+  }
+  ws = null;
+}
+
+function hideWorldUi() {
+  settingsPanel.classList.add("hidden");
+  statusPill.classList.add("hidden");
+  closeFloatingGamePanels();
+}
+
+async function returnToCharacterSelect() {
+  disconnectFromWorld();
+  hideWorldUi();
+  enterAuthMode();
+  loginPanel.classList.add("hidden");
+  characterPanel.classList.remove("hidden");
+  await loadSavedCharacters();
+}
+
+async function returnToLogin() {
+  disconnectFromWorld();
+  hideWorldUi();
+  await signOut();
+  enterAuthMode();
+  characterPanel.classList.add("hidden");
+  loginPanel.classList.remove("hidden");
+}
+
+backCharacterButton.addEventListener("click", returnToCharacterSelect);
+logoutButton.addEventListener("click", returnToLogin);
+
+function applyWindowVisibility() {
+  gameMenuButton.classList.toggle("hidden", !me);
+  commandDock.classList.toggle("hidden", !me);
+  if (me) {
+    rightSidebar.classList.toggle("hidden", !settings.showHud);
+    bottomConsole.classList.toggle("hidden", !settings.showChat);
+    topBars.classList.toggle("hidden", !settings.showBars);
+    skillbar.classList.toggle("hidden", !settings.showSkillbar);
+    skillsPanel.classList.toggle("hidden", !settings.showSkillsPanel);
+  }
+  showHudInput.checked = settings.showHud;
+  showChatInput.checked = settings.showChat;
+  showBarsInput.checked = settings.showBars;
+  showSkillbarInput.checked = settings.showSkillbar;
+  showNamesInput.checked = settings.showNames;
+  showSkillsPanelInput.checked = settings.showSkillsPanel;
+  showSafeAreaInput.checked = settings.showSafeArea;
+  syncCommandDock();
+}
+
+function syncCommandDock() {
+  if (!commandDock) return;
+  commandDock.querySelector('[data-command="inventory"]')?.classList.toggle("active", inventoryOpen);
+  commandDock.querySelector('[data-command="progress"]')?.classList.toggle("active", progressOpen);
+  commandDock.querySelector('[data-command="quests"]')?.classList.toggle("active", questsOpen);
+  commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
+  commandDock.querySelector('[data-command="hud"]')?.classList.toggle("active", settings.showHud);
+}
+
+function toggleInventoryPanel() {
+  inventoryOpen = !inventoryOpen;
+  inventoryPanel.classList.toggle("hidden", !inventoryOpen);
+  if (inventoryOpen) renderInventory();
+  syncCommandDock();
+}
+
+function toggleProgressPanel() {
+  progressOpen = !progressOpen;
+  progressPanel.classList.toggle("hidden", !progressOpen);
+  if (progressOpen) renderProgress();
+  syncCommandDock();
+}
+
+function toggleQuestsPanel() {
+  questsOpen = !questsOpen;
+  questsPanel.classList.toggle("hidden", !questsOpen);
+  if (questsOpen) renderQuests();
+  syncCommandDock();
+}
+
+function toggleSkillsPanel() {
+  settings.showSkillsPanel = !settings.showSkillsPanel;
+  applyWindowVisibility();
+  if (settings.showSkillsPanel) renderSkillsPanel();
+}
+
+function closeTopGamePanel() {
+  if (!settingsPanel.classList.contains("hidden")) return settingsPanel.classList.add("hidden");
+  if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (!questsPanel.classList.contains("hidden")) { questsOpen = false; questsPanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (!skillsPanel.classList.contains("hidden")) { settings.showSkillsPanel = false; applyWindowVisibility(); }
+}
+
+commandDock.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-command]");
+  if (!button || !me) return;
+  const command = button.dataset.command;
+  if (command === "inventory") toggleInventoryPanel();
+  if (command === "progress") toggleProgressPanel();
+  if (command === "quests") toggleQuestsPanel();
+  if (command === "skills") toggleSkillsPanel();
+  if (command === "settings") settingsPanel.classList.remove("hidden");
+  if (command === "hud") { settings.showHud = !settings.showHud; applyWindowVisibility(); }
+  if (command === "close") closeTopGamePanel();
+});
+
+showSafeAreaInput.addEventListener("change", () => { settings.showSafeArea = showSafeAreaInput.checked; });
+showHudInput.addEventListener("change", () => { settings.showHud = showHudInput.checked; applyWindowVisibility(); });
+showChatInput.addEventListener("change", () => { settings.showChat = showChatInput.checked; applyWindowVisibility(); });
+showBarsInput.addEventListener("change", () => { settings.showBars = showBarsInput.checked; applyWindowVisibility(); });
+showSkillbarInput.addEventListener("change", () => { settings.showSkillbar = showSkillbarInput.checked; applyWindowVisibility(); });
+showSkillsPanelInput.addEventListener("change", () => { settings.showSkillsPanel = showSkillsPanelInput.checked; applyWindowVisibility(); });
+showNamesInput.addEventListener("change", () => { settings.showNames = showNamesInput.checked; });
+
+nameInput.addEventListener("input", updateCharacterPreview);
+classCards.forEach((card) => {
+  card.addEventListener("click", () => {
+    classCards.forEach((item) => item.classList.remove("selected"));
+    card.classList.add("selected");
+    classInput.value = card.dataset.class;
+    updateCharacterPreview();
+  });
+});
+
+updateCharacterPreview();
+enterAuthMode();
+restoreSession();
+
+joinButton.addEventListener("click", async () => {
+  const payload = {
+    account: accountInput.value.trim() || "Viajante",
+    name: nameInput.value || "Viajante",
+    className: classInput.value,
+  };
+  const joined = await api("/api/join", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  me = joined.player;
+  world = joined.world;
+  closeFloatingGamePanels();
+  enterGameMode();
+  applyWindowVisibility();
+  connectSocket();
+});
+
+function setConnectionStatus(text, hide = false) {
+  statusPill.classList.remove("hidden");
+  statusPill.textContent = text;
+  if (hide) setTimeout(() => statusPill.classList.add("hidden"), 1300);
+}
+
+function flushPendingMessages() {
+  while (pendingMessages.length && ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(pendingMessages.shift()));
+  }
+}
+
+function scheduleReconnect(reason = "Conexão instável") {
+  if (!me || reconnectTimer) return;
+  reconnectAttempts += 1;
+  const delay = Math.min(8000, 600 * reconnectAttempts);
+  setConnectionStatus(`${reason} — reconectando em ${(delay / 1000).toFixed(1)}s`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    connectSocket(true);
+  }, delay);
+}
+
+async function connectSocket(isReconnect = false) {
+  if (!me) return;
+  if (ws && [WebSocket.OPEN, WebSocket.CONNECTING].includes(ws.readyState)) return;
+  setConnectionStatus(isReconnect ? "Reconectando personagem..." : "Conectando em tempo real...");
+  const protocol = location.protocol === "https:" ? "wss" : "ws";
+  const token = await accessToken();
+  ws = new WebSocket(`${protocol}://${location.host}/ws?id=${me.id}`, ["asteria", token]);
+  ws.addEventListener("open", () => {
+    reconnectAttempts = 0;
+    lastStateAt = Date.now();
+    setConnectionStatus("Online em tempo real", true);
+    flushPendingMessages();
+  });
+  ws.addEventListener("message", (event) => {
+    lastStateAt = Date.now();
+    const payload = JSON.parse(event.data);
+    if (payload.type === "state") {
+      state = payload;
+      world = payload.world;
+      const current = state.players.find((player) => player.id === me?.id);
+      if (current) {
+        me = current;
+        missingPlayerStates = 0;
+      } else if (me) {
+        missingPlayerStates += 1;
+        if (missingPlayerStates >= 3) recoverMissingPlayer();
+      }
+      renderHud();
+      renderChat();
+      renderInventory();
+      renderSkillbar();
+      renderProgress();
+      renderQuests();
+      renderTopBars();
+      renderSkillsPanel();
+      deathPanel.classList.toggle("hidden", !me?.dead);
+    }
+  });
+  ws.addEventListener("close", () => scheduleReconnect("Conexão caiu"));
+  ws.addEventListener("error", () => {
+    try { ws.close(); } catch (_) {}
+    scheduleReconnect("Erro de conexão");
+  });
+}
+
+async function recoverMissingPlayer() {
+  if (!me || playerRecoveryPromise) return playerRecoveryPromise;
+  const character = { name: me.name, className: me.className };
+  setConnectionStatus("Restaurando personagem no mapa...");
+  playerRecoveryPromise = api("/api/join", {
+    method: "POST",
+    body: JSON.stringify({
+      account: accountInput.value.trim() || "Viajante",
+      name: character.name,
+      className: character.className,
+    }),
+  }).then((joined) => {
+    me = joined.player;
+    world = joined.world;
+    missingPlayerStates = 0;
+    if (ws) {
+      try { ws.close(); } catch (_) {}
+    }
+    ws = null;
+    connectSocket(true);
+    return me;
+  }).catch(() => {
+    scheduleReconnect("Personagem fora do mapa");
+    return null;
+  }).finally(() => {
+    playerRecoveryPromise = null;
+  });
+  return playerRecoveryPromise;
+}
+
+function send(message) {
+  const payload = { id: me?.id, ...message };
+  if (ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+    return;
+  }
+  if (pendingMessages.length < 20) pendingMessages.push(payload);
+  scheduleReconnect("Comando em fila");
+}
+
+setInterval(() => {
+  if (!me || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (Date.now() - lastStateAt > 5000) {
+    try { ws.close(); } catch (_) {}
+    scheduleReconnect("Estado do mundo travou");
+  }
+}, 1500);
+
+setInterval(() => {
+  if (me && ws?.readyState === WebSocket.OPEN) send({ type: "heartbeat" });
+}, 15000);
+
+window.addEventListener("online", () => scheduleReconnect("Rede voltou"));
+window.addEventListener("offline", () => setConnectionStatus("Sem rede — aguardando reconexão"));
+
+window.addEventListener("keydown", (event) => {
+  if (isAuthScreenOpen()) {
+    const activeTag = document.activeElement?.tagName?.toLowerCase();
+    const typing = activeTag === "input" || activeTag === "textarea" || activeTag === "select";
+    if (event.key === "Escape") {
+      if (!settingsPanel.classList.contains("hidden")) {
+        settingsPanel.classList.add("hidden");
+        event.preventDefault();
+        return;
+      }
+      if (!characterPanel.classList.contains("hidden")) {
+        characterPanel.classList.add("hidden");
+        loginPanel.classList.remove("hidden");
+        event.preventDefault();
+        return;
+      }
+    }
+    if (event.key === "Enter" && document.activeElement === passwordInput) return;
+    if (!typing || ["F1", "F2", "F3", "F4", " "].includes(event.key)) event.preventDefault();
+    closeFloatingGamePanels();
+    return;
+  }
+
+  if (["F1", "F2", "F3", "F4"].includes(event.key)) {
+    event.preventDefault();
+    if (event.key === "F1") settings.showHud = !settings.showHud;
+    if (event.key === "F2") settings.showChat = !settings.showChat;
+    if (event.key === "F3") settings.showBars = !settings.showBars;
+    if (event.key === "F4") settings.showSkillbar = !settings.showSkillbar;
+    applyWindowVisibility();
+    return;
+  }
+
+  if (event.key.toLowerCase() === "c") {
+    toggleSkillsPanel();
+    return;
+  }
+
+  if (event.key === "Enter") {
+    chatInput.focus();
+    return;
+  }
+  if (event.key === "Escape") {
+    if (!deathPanel.classList.contains("hidden")) return;
+    chatInput.blur();
+    closeTopGamePanel();
+    return;
+  }
+  if (document.activeElement === chatInput) return;
+
+  const key = event.key.toLowerCase();
+  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+    clickDestination = null;
+    pendingMouseSkill = null;
+  }
+  if (key === "i") {
+    toggleInventoryPanel();
+    return;
+  }
+
+  if (key === "h") {
+    toggleProgressPanel();
+    return;
+  }
+
+  if (key === "q") {
+    toggleQuestsPanel();
+    return;
+  }
+
+  if (["1", "2", "3"].includes(key)) {
+    event.preventDefault();
+    selectedSkillKey = key;
+    useSkill(key);
+    return;
+  }
+
+  keys.add(key);
+  if (event.code === "Space") {
+    event.preventDefault();
+    attackNearest();
+  }
+});
+
+window.addEventListener("keyup", (event) => {
+  keys.delete(event.key.toLowerCase());
+});
+
+heroCard.addEventListener("click", (event) => {
+  const pvpButton = event.target.closest(".pvp-toggle");
+  if (pvpButton && me) {
+    send({ type: "togglePvp" });
+    return;
+  }
+  const rescueButton = event.target.closest(".rescue-button");
+  if (rescueButton && me) {
+    send({ type: "rescue" });
+    return;
+  }
+  const button = event.target.closest(".floor-button[data-floor]");
+  if (!button || !me) return;
+  send({ type: "floor", floor: Number(button.dataset.floor) });
+});
+
+inventoryGrid.addEventListener("click", (event) => {
+  const slot = event.target.closest(".item-slot[data-uid]");
+  if (!slot || !me) return;
+  send({ type: "useItem", itemUid: slot.dataset.uid });
+});
+
+questList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-quest-id]");
+  if (!button || button.disabled || !me) return;
+  send({ type: "claimQuest", questId: button.dataset.questId });
+});
+
+respawnButton.addEventListener("click", () => {
+  send({ type: "respawn" });
+});
+
+chatForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!me || !chatInput.value.trim()) return;
+  send({ type: "chat", text: chatInput.value });
+  chatInput.value = "";
+  if (chatCounter) chatCounter.textContent = "0/160";
+  canvas.focus();
+});
+
+chatInput.addEventListener("input", () => {
+  if (chatCounter) chatCounter.textContent = `${chatInput.value.length}/160`;
+});
+
+chatTabs?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-chat-channel]");
+  if (!button) return;
+  activeChatChannel = button.dataset.chatChannel || "all";
+  chatTabs.querySelectorAll("[data-chat-channel]").forEach((tab) => tab.classList.toggle("active", tab === button));
+  if (chatChannelTitle) chatChannelTitle.textContent = activeChatChannel === "local" ? "Mensagens de jogadores" : activeChatChannel === "system" ? "Mensagens do sistema" : "Todos os canais";
+  renderChat();
+});
+
+skillsList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-attribute]");
+  if (!button || !me || Number(me.talentPoints || 0) <= 0) return;
+  send({ type: "allocateAttribute", attribute: button.dataset.attribute });
+});
+
+skillbar.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-skill-key]");
+  if (!button) return;
+  selectedSkillKey = button.dataset.skillKey;
+  renderSkillbar();
+});
+
+function mapPointFromMouse(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: Math.max(0, Math.min(Number(world.width || 2400), event.clientX - rect.left + camera.x)),
+    y: Math.max(0, Math.min(Number(world.height || 1600), event.clientY - rect.top + camera.y)),
+  };
+}
+
+canvas.addEventListener("mousedown", (event) => {
+  if (!me || me.dead || event.button !== 0) return;
+  const point = mapPointFromMouse(event);
+  pendingMouseSkill = null;
+  clickDestination = { ...point, setAt: Date.now(), lastDistance: Infinity, stalledSince: 0 };
+  canvas.focus();
+});
+
+canvas.addEventListener("contextmenu", (event) => {
+  event.preventDefault();
+  if (!me || me.dead) return;
+  const point = mapPointFromMouse(event);
+  useSelectedSkillAt(point);
+});
+
+function movementVector() {
+  let dx = 0;
+  let dy = 0;
+  if (keys.has("a") || keys.has("arrowleft")) dx -= 1;
+  if (keys.has("d") || keys.has("arrowright")) dx += 1;
+  if (keys.has("w") || keys.has("arrowup")) dy -= 1;
+  if (keys.has("s") || keys.has("arrowdown")) dy += 1;
+  return { dx, dy };
+}
+
+function sendInput() {
+  if (!me || me.dead) return;
+  const { dx, dy } = movementVector();
+  if (dx || dy) {
+    clickDestination = null;
+    pendingMouseSkill = null;
+    send({ type: "input", dx, dy });
+    return;
+  }
+  if (processPendingMouseSkill()) return;
+  if (!clickDestination) return;
+  const distance = Math.hypot(clickDestination.x - me.x, clickDestination.y - me.y);
+  if (distance <= 12) {
+    clickDestination = null;
+    return;
+  }
+  if (distance >= clickDestination.lastDistance - 0.5) {
+    clickDestination.stalledSince ||= Date.now();
+    if (Date.now() - clickDestination.stalledSince > 900) {
+      clickDestination = null;
+      return;
+    }
+  } else {
+    clickDestination.stalledSince = 0;
+  }
+  clickDestination.lastDistance = distance;
+  send({ type: "input", dx: (clickDestination.x - me.x) / distance, dy: (clickDestination.y - me.y) / distance });
+}
+
+function nearestMonster(range = 220) {
+  const player = state.players.find((item) => item.id === me?.id) || me;
+  if (!player) return null;
+  return state.monsters
+    .filter((monster) => monster.hp > 0 && Number(monster.floor || 1) === Number(player.floor || me?.floor || 1))
+    .map((monster) => ({ monster, dist: Math.hypot(monster.x - player.x, monster.y - player.y) }))
+    .filter((entry) => entry.dist < range)
+    .sort((a, b) => a.dist - b.dist)[0]?.monster;
+}
+
+function nearestPvpPlayer(range = 220) {
+  if (!me?.pvpEnabled || me.inSafeArea) return null;
+  return state.players
+    .filter((player) => player.id !== me.id && player.pvpEnabled && !player.dead && !player.inSafeArea && Number(player.floor || 1) === Number(me.floor || 1))
+    .map((player) => ({ player, dist: Math.hypot(player.x - me.x, player.y - me.y) }))
+    .filter((entry) => entry.dist <= range)
+    .sort((a, b) => a.dist - b.dist)[0]?.player;
+}
+
+function nearestCombatTarget(range = 220) {
+  const pvpTarget = nearestPvpPlayer(range);
+  const monsterTarget = nearestMonster(range);
+  if (!pvpTarget) return monsterTarget;
+  if (!monsterTarget) return pvpTarget;
+  const pvpDistance = Math.hypot(pvpTarget.x - me.x, pvpTarget.y - me.y);
+  const monsterDistance = Math.hypot(monsterTarget.x - me.x, monsterTarget.y - me.y);
+  return pvpDistance <= monsterDistance ? pvpTarget : monsterTarget;
+}
+
+function attackNearest() {
+  if (!me || me.dead || Date.now() - lastAttackAt < 280) return;
+  lastAttackAt = Date.now();
+  const target = nearestCombatTarget(220);
+  send({ type: "attack", attackId: target?.id });
+}
+
+function useSkill(key) {
+  if (me?.dead) return;
+  const skill = me?.skills?.find((item) => item.key === key);
+  if (!skill) return;
+  const target = skill.type === "self" ? null : nearestCombatTarget(skill.range || 220);
+  send({ type: "skill", skillId: skill.id, targetId: target?.id });
+}
+
+function targetAtPoint(point, radius = 54) {
+  const candidates = [
+    ...(state.monsters || []).filter((monster) => monster.hp > 0 && Number(monster.floor || 1) === Number(me.floor || 1)),
+    ...(state.players || []).filter((player) => player.id !== me.id && !player.dead && Number(player.floor || 1) === Number(me.floor || 1)),
+  ];
+  return candidates
+    .map((target) => ({ target, distance: Math.hypot(target.x - point.x, target.y - point.y) }))
+    .filter((entry) => entry.distance <= radius)
+    .sort((a, b) => a.distance - b.distance)[0]?.target;
+}
+
+function useSelectedSkillAt(point) {
+  const skill = me?.skills?.find((item) => item.key === selectedSkillKey) || me?.skills?.[0];
+  if (!skill) return;
+  const target = skill.type === "self" ? null : targetAtPoint(point) || nearestCombatTarget(skill.range || 220);
+  if (skill.type === "self") {
+    send({ type: "skill", skillId: skill.id });
+    return;
+  }
+  const targetIsPlayer = target && "className" in target;
+  if (targetIsPlayer && (!me.pvpEnabled || !target.pvpEnabled || me.inSafeArea || target.inSafeArea)) {
+    send({ type: "skill", skillId: skill.id, targetId: target.id, targetX: point.x, targetY: point.y });
+    return;
+  }
+  pendingMouseSkill = {
+    skillId: skill.id,
+    targetId: target?.id || "",
+    targetX: point.x,
+    targetY: point.y,
+    range: Number(skill.range || 90),
+    type: skill.type,
+    setAt: Date.now(),
+  };
+  clickDestination = { x: target?.x ?? point.x, y: target?.y ?? point.y, setAt: Date.now(), lastDistance: Infinity, stalledSince: 0 };
+  processPendingMouseSkill();
+}
+
+function processPendingMouseSkill() {
+  if (!pendingMouseSkill || !me || me.dead) return false;
+  if (Date.now() - pendingMouseSkill.setAt > 6000) {
+    pendingMouseSkill = null;
+    clickDestination = null;
+    return false;
+  }
+  const target = pendingMouseSkill.targetId
+    ? [...(state.monsters || []), ...(state.players || [])].find((item) => item.id === pendingMouseSkill.targetId && !item.dead && item.hp !== 0)
+    : null;
+  if (pendingMouseSkill.targetId && !target) {
+    pendingMouseSkill = null;
+    clickDestination = null;
+    return false;
+  }
+  const point = target || { x: pendingMouseSkill.targetX, y: pendingMouseSkill.targetY };
+  const distance = Math.hypot(point.x - me.x, point.y - me.y);
+  const castDistance = Math.max(38, pendingMouseSkill.range - 12);
+  if (distance <= castDistance) {
+    send({
+      type: "skill",
+      skillId: pendingMouseSkill.skillId,
+      targetId: pendingMouseSkill.targetId,
+      targetX: point.x,
+      targetY: point.y,
+    });
+    pendingMouseSkill = null;
+    clickDestination = null;
+    return true;
+  }
+  clickDestination = { ...(clickDestination || {}), x: point.x, y: point.y };
+  send({ type: "input", dx: (point.x - me.x) / distance, dy: (point.y - me.y) / distance });
+  return true;
+}
+
+function renderTopBars() {
+  if (!me) return;
+  const hpPct = Math.max(0, Math.min(100, (me.hp / me.maxHp) * 100));
+  const mpPct = Math.max(0, Math.min(100, ((me.mana || 0) / (me.maxMana || 1)) * 100));
+  document.querySelector(".top-bar.hp").style.setProperty("--value", `${hpPct}%`);
+  document.querySelector(".top-bar.mp").style.setProperty("--value", `${mpPct}%`);
+  hpLabel.textContent = `${me.hp} / ${me.maxHp}`;
+  mpLabel.textContent = `${me.mana || 0} / ${me.maxMana || 0}`;
+}
+
+function renderHud() {
+  if (!me) return;
+  const style = classStyles[me.className] || classStyles.Guardião;
+  const rescueLeft = Math.max(0, Math.ceil((Number(me.rescueAvailableAt || 0) - Date.now()) / 1000));
+  const rescueLabel = rescueLeft ? `Resgate disponível em ${rescueLeft}s` : "Resgate de emergência";
+  const pvpLock = Number(me.pvpLockSeconds || 0);
+  const pvpLabel = me.pvpEnabled ? (pvpLock ? `PvP ativo · ${pvpLock}s` : (me.inSafeArea ? "PvP armado · cidade protegida" : "Desativar PvP")) : "Ativar PvP";
+  heroCard.innerHTML = `
+    <div class="hero-top">
+      <div class="hero-avatar atlas-avatar" data-class="${escapeHtml(me.className)}"></div>
+      <div>
+        <h2 style="margin:0">${escapeHtml(me.name)}</h2>
+        <p class="muted" style="margin:4px 0 0">${escapeHtml(me.className)} · Nível ${me.level}</p>
+      </div>
+    </div>
+    <div class="stat-line">Vida ${me.hp}/${me.maxHp}<div class="bar"><span style="width:${(me.hp / me.maxHp) * 100}%; background: linear-gradient(90deg, var(--green), ${style.accent})"></span></div></div>
+    <div class="stat-line">Escudo ${me.shield || 0}<div class="bar"><span style="width:${Math.min(100, (me.shield || 0) * 2)}%; background: linear-gradient(90deg, var(--cyan), ${style.color})"></span></div></div>
+    <div class="stat-line">XP ${me.xp}/${me.level * 40}<div class="bar"><span style="width:${(me.xp / (me.level * 40)) * 100}%; background: linear-gradient(90deg, var(--gold), ${style.color})"></span></div></div>
+    <p style="margin: 12px 0 0">🪙 Ouro: ${me.gold} · 🎒 ${(me.inventory || []).length}/24 · 🏆 ${(me.achievements || []).length} · ✦ ${me.talentPoints || 0}</p>
+    <div class="conditions">${renderConditions(me.conditions || [])}</div><div class="floor-switch" aria-label="Andares"><span>Andar</span>${[1,2,3,4].map((floor) => `<button type="button" class="floor-button ${Number(me.floor || 1) === floor ? "active" : ""}" data-floor="${floor}">${floor}</button>`).join("")}</div><button type="button" class="pvp-toggle ${me.pvpEnabled ? "active" : ""}">⚔️ ${pvpLabel}</button><small class="pvp-help">Ambos precisam ativar. A cidade continua sem dano.</small><button type="button" class="rescue-button" ${rescueLeft ? "disabled" : ""}>${rescueLabel}</button><div class="equipment-line"><span>Equipado</span><div class="equipment-chips">${renderEquipment(me.equipment || {})}</div></div>
+  `;
+}
+
+function totalItems(items) {
+  return items.reduce((sum, item) => sum + Number(item.qty || 1), 0);
+}
+
+function renderConditions(conditions) {
+  if (!conditions.length) return `<span class="condition">⚪ Normal</span>`;
+  return conditions.map((item) => `<span class="condition" title="${escapeHtml(item.text || "")}">${escapeHtml(item.icon)} ${escapeHtml(item.name)}</span>`).join("");
+}
+
+function renderEquipment(equipment) {
+  const equipped = Object.values(equipment).filter(Boolean);
+  if (!equipped.length) return `<span class="equipment-empty">nenhum</span>`;
+  return equipped
+    .map((item) => `<span class="equipment-chip" title="${escapeHtml(item.name)}">${globalThis.ASTERIA_ITEMS?.markup(item, "equipment-atlas-icon") || escapeHtml(item.icon || "◌")}</span>`)
+    .join("");
+}
+
+function renderChat() {
+  const nearBottom = chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 34;
+  const messages = (state.chat || []).filter((message) => activeChatChannel === "all" || message.channel === activeChatChannel);
+  chatLog.innerHTML = messages.slice(-40).map((message) => {
+    const time = new Date(message.at || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const kind = ["player", "system", "pvp"].includes(message.kind) ? message.kind : "system";
+    return `<div class="chat-message ${kind}"><time>${time}</time><strong>${escapeHtml(message.name)}</strong><span>${escapeHtml(message.text)}</span></div>`;
+  }).join("") || `<div class="chat-empty">Nenhuma mensagem neste canal.</div>`;
+  if (nearBottom || messages.length <= 8) chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function formatTime(at) {
+  if (!at) return "agora";
+  return new Date(at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+function renderProgress() {
+  if (!me || progressPanel.classList.contains("hidden")) return;
+  const stats = me.stats || {};
+  progressSummary.innerHTML = `
+    <div class="progress-stat"><strong>${me.level}</strong><span>Nível</span></div>
+    <div class="progress-stat"><strong>${stats.kills || 0}</strong><span>Abates</span></div>
+    <div class="progress-stat"><strong>${stats.itemsFound || 0}</strong><span>Itens achados</span></div>
+    <div class="progress-stat"><strong>${stats.deaths || 0}</strong><span>Quedas</span></div>
+  `;
+  achievementList.innerHTML = `<p class="eyebrow small">Conquistas</p>` + (me.achievements || []).slice(0, 8).map((item) => `
+    <div class="achievement"><strong>🏆 ${escapeHtml(item.name)}</strong><span>${escapeHtml(item.text)} · ${formatTime(item.at)}</span></div>
+  `).join("");
+  historyList.innerHTML = `<p class="eyebrow small">Histórico recente</p>` + (me.history || []).slice(0, 10).map((item) => `
+    <div class="history-entry"><strong>${escapeHtml(item.text)}</strong><span>${escapeHtml(item.type)} · ${formatTime(item.at)}</span></div>
+  `).join("");
+}
+
+function renderQuests() {
+  if (!me || questsPanel.classList.contains("hidden")) return;
+  const quests = me.quests || [];
+  questList.innerHTML = quests.map((quest) => {
+    const pct = Math.min(100, (Number(quest.progress || 0) / Number(quest.target || 1)) * 100);
+    const status = quest.claimed ? "Recompensa resgatada" : quest.completed ? "Pronta para resgatar" : `Em andamento · ${quest.progress}/${quest.target}`;
+    const rewardItem = quest.reward?.qty ? ` · ${quest.reward.qty} item(ns)` : "";
+    return `<article class="quest-entry ${quest.completed ? "complete" : ""} ${quest.claimed ? "claimed" : ""}">
+      <div class="quest-heading"><span class="quest-floor">Andar ${quest.floor}</span><strong>${escapeHtml(quest.title)}</strong></div>
+      <p>${escapeHtml(quest.description)}</p>
+      <div class="quest-meter"><span style="width:${pct}%"></span></div>
+      <div class="quest-status"><span>${escapeHtml(status)}</span><small>+${quest.reward.xp} XP · +${quest.reward.gold} ouro${rewardItem}</small></div>
+      <button type="button" data-quest-id="${escapeHtml(quest.id)}" ${!quest.completed || quest.claimed ? "disabled" : ""}>${quest.claimed ? "Concluída" : quest.completed ? "Resgatar recompensa" : `Progresso ${quest.progress}/${quest.target}`}</button>
+    </article>`;
+  }).join("") || `<p class="muted">As quests serão carregadas ao reconectar.</p>`;
+}
+
+function renderInventory() {
+  if (!me || inventoryPanel.classList.contains("hidden")) return;
+  const items = me.inventory || [];
+  inventoryGold.textContent = me.gold || 0;
+  renderEquipmentSlots();
+  inventoryGrid.innerHTML = Array.from({ length: 24 }, (_, index) => {
+    const item = items[index];
+    if (!item) return `<div class="item-slot"></div>`;
+    return `
+      <button class="item-slot rarity-${escapeHtml(item.rarity || "comum")}" data-uid="${escapeHtml(item.uid || item.id)}" title="${escapeHtml((item.usable || item.kind === "equipamento") ? `${item.text || ""} Clique para usar/equipar.` : item.text || "")}">
+        ${globalThis.ASTERIA_ITEMS?.markup(item, "item-icon") || `<span class="item-icon">${escapeHtml(item.icon || "◌")}</span>`}
+        <span class="item-name">${escapeHtml(item.name)}</span>
+        <span class="item-qty">x${item.qty || 1}</span>
+      </button>`;
+  }).join("");
+}
+
+function renderEquipmentSlots() {
+  const equipment = me?.equipment || {};
+  document.querySelectorAll(".equip-slot").forEach((slot) => {
+    const key = slot.dataset.slot;
+    const item = equipment[key];
+    slot.classList.toggle("filled", Boolean(item));
+    slot.innerHTML = item
+      ? `${globalThis.ASTERIA_ITEMS?.markup(item, "equip-icon") || `<span class="equip-icon">${escapeHtml(item.icon || "◌")}</span>`}<span>${escapeHtml(item.name)}</span>`
+      : slot.dataset.slot;
+  });
+  const paperDoll = document.querySelector(".paper-doll");
+  if (paperDoll && globalThis.ASTERIA_ITEMS) paperDoll.innerHTML = globalThis.ASTERIA_ITEMS.paperDoll(me);
+}
+
+function skillIcon(skill) {
+  const icons = {
+    slash: "⚔️", bulwark: "🛡️", taunt: "💥",
+    spark: "✨", nova: "🔮", mend: "🌀",
+    arrow: "🏹", volley: "☄️", roll: "💨",
+    smite: "🌟", radiance: "☀️", heal: "➕",
+  };
+  return icons[skill.id] || "✦";
+}
+
+function statRow(label, value, pct = null) {
+  const meter = pct == null ? "" : `<div class="skill-meter"><span style="width:${Math.max(0, Math.min(100, pct))}%"></span></div>`;
+  return `<div class="skill-row-stat"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong>${meter}</div>`;
+}
+
+function renderSkillsPanel() {
+  if (!me || skillsPanel.classList.contains("hidden")) return;
+  const stats = me.stats || {};
+  const proficiencyLabels = { melee: "Combate", distance: "Distância", magic: "Magia", defense: "Defesa" };
+  const proficiencyRows = Object.entries(me.proficiencies || {}).map(([key, skill]) => {
+    const target = 24 + Number(skill.level || 1) * 16;
+    return statRow(proficiencyLabels[key] || key, `Nv. ${skill.level || 1}`, (Number(skill.xp || 0) / target) * 100);
+  }).join("");
+  const attributes = me.attributes || {};
+  const attributeRows = [
+    ["power", "Poder", "+2 dano por ponto"],
+    ["vitality", "Vitalidade", "+8 vida por ponto"],
+    ["focus", "Foco", "+6 mana por ponto"],
+    ["resilience", "Resistência", "+1 redução por ponto"],
+  ].map(([key, label, description]) => `<div class="attribute-row"><div><strong>${label} · ${Number(attributes[key] || 0)}</strong><small>${description}</small></div><button type="button" data-attribute="${key}" ${(me.talentPoints || 0) <= 0 || Number(attributes[key] || 0) >= 50 ? "disabled" : ""} aria-label="Adicionar ponto em ${label}">+</button></div>`).join("");
+  skillsList.innerHTML = `
+    <div class="skill-section-title">Status</div>
+    ${statRow("Level", me.level, Math.min(100, (me.xp / (me.level * 40)) * 100))}
+    ${statRow("Experience", me.xp)}
+    ${statRow("Hit Points", `${me.hp}/${me.maxHp}`, (me.hp / me.maxHp) * 100)}
+    ${statRow("Mana", `${me.mana || 0}/${me.maxMana || 0}`, ((me.mana || 0) / (me.maxMana || 1)) * 100)}
+    ${statRow("Gold", me.gold)}
+    ${statRow("Slots da mochila", `${(me.inventory || []).length}/24`)}
+    ${statRow("Speed", me.conditions?.some((c) => c.id === "speed") ? "Rápido" : "Normal")}
+    ${statRow("Pontos de maestria", me.talentPoints || 0)}
+    <div class="skill-points-summary"><strong>${me.talentPoints || 0}</strong><span>pontos disponíveis</span></div>
+    <div class="skill-section-title">Distribuição manual</div>
+    ${attributeRows}
+    <div class="skill-section-title">Proficiências por uso</div>
+    ${proficiencyRows || statRow("Treinamento", "Use ataques e habilidades")}
+    <div class="skill-section-title">Histórico de progressão</div>
+    ${statRow("Kills", stats.kills || 0)}
+    ${statRow("Elite Kills", stats.eliteKills || 0)}
+    ${statRow("Deaths", stats.deaths || 0)}
+    ${statRow("Items Found", stats.itemsFound || 0)}
+    ${statRow("Achievements", (me.achievements || []).length)}
+  `;
+}
+
+function renderSkillbar() {
+  if (!me?.skills) return;
+  const now = state.now || Date.now();
+  const primarySlots = me.skills.map((skill) => ({ type: "skill", skill }));
+  const utilitySlots = [
+    { type: "utility", key: "I", name: "Inventário", icon: "🎒", hint: "Abrir mochila" },
+    { type: "utility", key: "H", name: "Histórico", icon: "📜", hint: "Conquistas" },
+    { type: "utility", key: "Esc", name: "Fechar", icon: "↩️", hint: "Fechar janela" },
+    { type: "utility", key: "F1", name: "HUD", icon: "👁️", hint: "Alternar HUD" },
+  ];
+  const slots = [...primarySlots, ...utilitySlots];
+  while (slots.length < 14) slots.push({ type: "empty" });
+
+  skillbar.innerHTML = slots.map((slot, index) => {
+    if (slot.type === "empty") return `<div class="skill-button empty"><span class="skill-key">${index + 1}</span></div>`;
+    if (slot.type === "utility") return `
+      <div class="skill-button utility" title="${escapeHtml(slot.hint)}">
+        <span class="skill-key">${escapeHtml(slot.key)}</span>
+        <span class="skill-icon">${escapeHtml(slot.icon)}</span>
+        <span class="skill-name">${escapeHtml(slot.name)}</span>
+        <span class="skill-mana">atalho</span>
+      </div>`;
+
+    const skill = slot.skill;
+    const left = Math.max(0, (me.cooldowns?.[skill.id] || 0) - now);
+    const manaOk = (me.mana || 0) >= (skill.mana || 0);
+    return `
+      <div class="skill-button ${left ? "cooling" : ""} ${manaOk ? "ready" : "no-mana"} ${selectedSkillKey === skill.key ? "selected" : ""}" data-skill-key="${skill.key}" title="Clique para selecionar; botão direito no mapa para usar">
+        <span class="skill-key">${skill.key}</span>
+        <span class="skill-icon">${skillIcon(skill)}</span>
+        <span class="skill-name">${escapeHtml(skill.name)}</span>
+        <span class="skill-mana">${skill.mana || 0} MP</span>
+        ${left ? `<div class="skill-cooldown"><strong>${(left / 1000).toFixed(1)}</strong></div>` : ""}
+      </div>`;
+  }).join("");
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  })[char]);
+}
+
+function toScreen(entity) {
+  return { x: entity.x - camera.x, y: entity.y - camera.y };
+}
+
+function drawWorld() {
+  if (canvas.width < 2 || canvas.height < 2) resize(true);
+  const rect = canvas.getBoundingClientRect();
+  const width = Math.max(1, rect.width || canvas.width || window.innerWidth);
+  const height = Math.max(1, rect.height || canvas.height || window.innerHeight);
+  const player = state.players?.find((item) => item.id === me?.id) || me || world.spawn || { x: 1200, y: 820 };
+  const worldWidth = Number(world.width || 2400);
+  const worldHeight = Number(world.height || 1600);
+  const px = Number.isFinite(player.x) ? player.x : worldWidth / 2;
+  const py = Number.isFinite(player.y) ? player.y : worldHeight / 2;
+
+  const targetCameraX = Math.max(0, Math.min(worldWidth - width, px - width / 2));
+  const targetCameraY = Math.max(0, Math.min(worldHeight - height, py - height / 2));
+  const cameraDistance = Math.hypot(targetCameraX - camera.x, targetCameraY - camera.y);
+  if (!camera.initialized || cameraDistance > 360) {
+    camera.x = targetCameraX;
+    camera.y = targetCameraY;
+    camera.initialized = true;
+  } else {
+    camera.x += (targetCameraX - camera.x) * 0.2;
+    camera.y += (targetCameraY - camera.y) * 0.2;
+  }
+
+  const gradient = ctx.createLinearGradient(0, 0, width, height);
+  gradient.addColorStop(0, "#1f4b38");
+  gradient.addColorStop(0.52, "#123321");
+  gradient.addColorStop(1, "#091a17");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+
+  try {
+    drawGroundDetails();
+    drawCobbleCamp();
+    drawRockBorders();
+    drawGrid(width, height);
+    drawLandmarks();
+    drawSafeArea();
+    drawPaths();
+    drawMouseDestination();
+    decor.forEach(drawDecor);
+    drawCitadelWalls();
+    activeSettlementDecor().forEach(drawDecor);
+    state.effects?.forEach(drawEffectUnder);
+    (state.npcs || []).filter((npc) => Number(npc.floor || 1) === Number(me?.floor || 1)).forEach((npc) => { try { drawNpc(npc); } catch (error) { console.warn("NPC draw failed", error); } });
+    (state.monsters || []).filter((monster) => Number(monster.floor || 1) === Number(me?.floor || 1)).forEach((monster) => { try { drawMonster(monster); } catch (error) { console.warn("Monster draw failed", error); } });
+    (state.players || []).filter((playerItem) => Number(playerItem.floor || 1) === Number(me?.floor || 1)).forEach((playerItem) => { try { drawPlayer(playerItem); } catch (error) { console.warn("Player draw failed", error); } });
+    state.effects?.forEach(drawEffectOver);
+    drawVignette(width, height);
+    drawMinimap();
+  } catch (error) {
+    console.error("Falha ao desenhar mundo", error);
+    ctx.fillStyle = "#1f4b38";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#d8d0c4";
+    ctx.font = "14px Verdana, sans-serif";
+    ctx.fillText("Render recuperado - atualize com Ctrl+F5 se persistir.", 24, 32);
+  }
+}
+
+function drawMinimap() {
+  if (!minimapCtx || !world.width) return;
+  const w = minimapCanvas.width;
+  const h = minimapCanvas.height;
+  minimapCtx.clearRect(0, 0, w, h);
+  minimapCtx.fillStyle = "#1c5b2f";
+  minimapCtx.fillRect(0, 0, w, h);
+  minimapCtx.fillStyle = "#777";
+  const city = activeSettlement();
+  if (city) minimapCtx.fillRect(((city.x - city.width / 2) / world.width) * w, ((city.y - city.height / 2) / world.height) * h, (city.width / world.width) * w, (city.height / world.height) * h);
+  minimapCtx.fillStyle = "#e84b4b";
+  state.monsters?.forEach((monster) => {
+    if (monster.hp <= 0 || Number(monster.floor || 1) !== Number(me?.floor || 1)) return;
+    minimapCtx.fillRect((monster.x / world.width) * w, (monster.y / world.height) * h, 2, 2);
+  });
+  minimapCtx.fillStyle = "#45e45d";
+  state.players?.forEach((player) => {
+    if (Number(player.floor || 1) !== Number(me?.floor || 1)) return;
+    minimapCtx.fillRect((player.x / world.width) * w - 2, (player.y / world.height) * h - 2, 4, 4);
+  });
+}
+
+function drawGrid(width, height) {
+  ctx.strokeStyle = "rgba(255,255,255,0.012)";
+  ctx.lineWidth = 1;
+  const size = 120;
+  for (let x = -camera.x % size; x < width; x += size) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  }
+  for (let y = -camera.y % size; y < height; y += size) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+}
+
+function drawMouseDestination() {
+  if (!clickDestination) return;
+  const point = toScreen(clickDestination);
+  const pulse = 0.55 + Math.sin(performance.now() / 120) * 0.2;
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 214, 92, ${pulse})`;
+  ctx.fillStyle = "rgba(255, 214, 92, 0.12)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, 10 + pulse * 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(point.x - 5, point.y);
+  ctx.lineTo(point.x + 5, point.y);
+  ctx.moveTo(point.x, point.y - 5);
+  ctx.lineTo(point.x, point.y + 5);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGroundDetails() {
+  for (const pebble of groundPebbles) {
+    const p = toScreen(pebble);
+    if (p.x < -10 || p.y < -10 || p.x > window.innerWidth + 10 || p.y > window.innerHeight + 10) continue;
+    ctx.fillStyle = pebble.color;
+    ctx.fillRect(p.x, p.y, pebble.r, pebble.r);
+  }
+}
+
+function drawCobbleCamp() {
+  const city = activeSettlement() || { x: 1180, y: 840, width: 780, height: 510 };
+  const town = { x: city.x - city.width / 2, y: city.y - city.height / 2, width: city.width, height: city.height };
+  const origin = toScreen(town);
+  const tile = 30;
+  const cols = Math.ceil(town.width / tile);
+  const rows = Math.ceil(town.height / tile);
+  for (let y = 0; y < rows; y += 1) {
+    for (let x = 0; x < cols; x += 1) {
+      const px = origin.x + x * tile;
+      const py = origin.y + y * tile;
+      if (px < -tile || py < -tile || px > window.innerWidth + tile || py > window.innerHeight + tile) continue;
+      const centralStreet = x >= 11 && x <= 14 || y >= 7 && y <= 10;
+      const plaza = x >= 9 && x <= 16 && y >= 5 && y <= 12;
+      const shade = (x * 3 + y * 5) % 4;
+      const base = plaza
+        ? ["#77776f", "#6c706b", "#818078", "#70756f"]
+        : centralStreet
+          ? ["#68635a", "#5e5d57", "#716a60", "#625f58"]
+          : ["#535c60", "#485155", "#5d6567", "#50595b"];
+      ctx.fillStyle = base[shade];
+      roundRect(px, py, tile - 2, tile - 2, 3);
+      ctx.fill();
+      ctx.strokeStyle = plaza ? "rgba(225,210,165,.12)" : "rgba(0,0,0,0.2)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  }
+
+  ctx.save();
+  ctx.strokeStyle = "rgba(25,29,29,.9)";
+  ctx.lineWidth = 8;
+  ctx.strokeRect(origin.x - 4, origin.y - 4, town.width + 8, town.height + 8);
+  ctx.strokeStyle = "rgba(173,166,139,.45)";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(origin.x, origin.y, town.width, town.height);
+  ctx.restore();
+
+  const labels = [];
+  ctx.font = "900 10px Verdana, sans-serif";
+  ctx.textAlign = "center";
+  for (const label of labels) {
+    const p = toScreen(label);
+    ctx.fillStyle = "rgba(12,15,15,.7)";
+    ctx.fillText(label.text, p.x + 1, p.y + 1);
+    ctx.fillStyle = "rgba(242,220,160,.78)";
+    ctx.fillText(label.text, p.x, p.y);
+  }
+}
+
+function drawCitadelWalls() {
+  const settlement = activeSettlement();
+  const city = settlement ? { ...settlement, wallThickness: 28, gate: { x: settlement.x, width: 150 } } : world.citadel || {
+    x: 1180,
+    y: 840,
+    width: 780,
+    height: 510,
+    wallThickness: 28,
+    gate: { x: 1180, width: 150 },
+  };
+  const left = city.x - city.width / 2;
+  const right = city.x + city.width / 2;
+  const top = city.y - city.height / 2;
+  const bottom = city.y + city.height / 2;
+  const thickness = city.wallThickness || 28;
+  const gateLeft = city.gate.x - city.gate.width / 2;
+  const gateRight = city.gate.x + city.gate.width / 2;
+
+  const drawWallRun = (x, y, width, height, vertical = false) => {
+    const p = toScreen({ x, y });
+    ctx.fillStyle = "rgba(0,0,0,.42)";
+    ctx.fillRect(p.x + 7, p.y + 9, width, height);
+    ctx.fillStyle = "#252a2c";
+    ctx.fillRect(p.x - 3, p.y - 3, width + 6, height + 6);
+    ctx.fillStyle = "#6f7778";
+    ctx.fillRect(p.x, p.y, width, height);
+    ctx.fillStyle = "#8c9390";
+    ctx.fillRect(p.x + 3, p.y + 3, vertical ? 6 : width - 6, vertical ? height - 6 : 6);
+    ctx.fillStyle = "rgba(26,31,32,.36)";
+    ctx.fillRect(p.x + (vertical ? width - 7 : 3), p.y + (vertical ? 3 : height - 7), vertical ? 4 : width - 6, vertical ? height - 6 : 4);
+    ctx.strokeStyle = "rgba(28,32,33,.65)";
+    ctx.lineWidth = 1;
+    const step = 30;
+    if (vertical) {
+      for (let offset = step; offset < height; offset += step) {
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y + offset);
+        ctx.lineTo(p.x + width, p.y + offset);
+        ctx.stroke();
+      }
+    } else {
+      for (let offset = step; offset < width; offset += step) {
+        ctx.beginPath();
+        ctx.moveTo(p.x + offset, p.y);
+        ctx.lineTo(p.x + offset, p.y + height);
+        ctx.stroke();
+      }
+    }
+  };
+
+  drawWallRun(left, top, city.width, thickness);
+  drawWallRun(left, top, thickness, city.height, true);
+  drawWallRun(right - thickness, top, thickness, city.height, true);
+  drawWallRun(left, bottom - thickness, gateLeft - left, thickness);
+  drawWallRun(gateRight, bottom - thickness, right - gateRight, thickness);
+
+  const drawTower = (x, y) => {
+    const p = toScreen({ x, y });
+    const size = 50;
+    ctx.fillStyle = "rgba(0,0,0,.45)";
+    ctx.fillRect(p.x - size / 2 + 7, p.y - size / 2 + 9, size, size);
+    ctx.fillStyle = "#292f31";
+    ctx.fillRect(p.x - size / 2 - 3, p.y - size / 2 - 3, size + 6, size + 6);
+    ctx.fillStyle = "#747d7e";
+    ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
+    ctx.fillStyle = "#969d99";
+    for (let i = -20; i <= 12; i += 16) ctx.fillRect(p.x + i, p.y - size / 2 - 7, 10, 11);
+    ctx.fillStyle = "#495153";
+    ctx.fillRect(p.x - 14, p.y - 14, 28, 28);
+    ctx.strokeStyle = "#24292a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x - size / 2, p.y - size / 2, size, size);
+  };
+
+  drawTower(left + thickness / 2, top + thickness / 2);
+  drawTower(right - thickness / 2, top + thickness / 2);
+  drawTower(left + thickness / 2, bottom - thickness / 2);
+  drawTower(right - thickness / 2, bottom - thickness / 2);
+
+  const drawGatePost = (x) => {
+    const p = toScreen({ x, y: bottom - thickness / 2 });
+    ctx.fillStyle = "#24292a";
+    ctx.fillRect(p.x - 14, p.y - 28, 28, 54);
+    ctx.fillStyle = "#7d8583";
+    ctx.fillRect(p.x - 10, p.y - 24, 20, 46);
+    ctx.fillStyle = "#d6ad52";
+    ctx.fillRect(p.x - 3, p.y - 34, 6, 10);
+  };
+  drawGatePost(gateLeft);
+  drawGatePost(gateRight);
+
+  const gateLabel = toScreen({ x: city.gate.x, y: bottom + 19 });
+  ctx.font = "900 10px Verdana, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(14,18,18,.82)";
+  ctx.fillRect(gateLabel.x - 48, gateLabel.y - 12, 96, 18);
+  ctx.fillStyle = "#efd47f";
+  ctx.fillText(`${city.name || "CIDADE"} · PORTÃO SUL`, gateLabel.x, gateLabel.y + 1);
+}
+
+function drawRockBorders() {
+  const rocks = [
+    ...Array.from({ length: 22 }, (_, i) => ({ x: 120 + i * 96, y: 95 + Math.sin(i) * 28, s: 0.8 + (i % 4) * 0.12 })),
+    ...Array.from({ length: 18 }, (_, i) => ({ x: 2240 + Math.sin(i) * 28, y: 160 + i * 78, s: 0.9 + (i % 3) * 0.16 })),
+    ...Array.from({ length: 18 }, (_, i) => ({ x: 90 + Math.sin(i) * 24, y: 150 + i * 80, s: 0.8 + (i % 3) * 0.16 })),
+  ];
+  for (const rock of rocks) {
+    const p = toScreen(rock);
+    if (p.x < -80 || p.y < -80 || p.x > window.innerWidth + 80 || p.y > window.innerHeight + 80) continue;
+    ctx.fillStyle = "#4a5158";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 36 * rock.s, 24 * rock.s, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#747b80";
+    ctx.beginPath();
+    ctx.ellipse(p.x - 8 * rock.s, p.y - 8 * rock.s, 14 * rock.s, 6 * rock.s, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    ctx.beginPath();
+    ctx.ellipse(p.x + 10 * rock.s, p.y + 13 * rock.s, 22 * rock.s, 6 * rock.s, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawLandmarks() {
+  const landmarks = [
+    { x: 420, y: 340, r: 120, color: "rgba(90, 170, 255, 0.13)" },
+    { x: 1860, y: 1180, r: 190, color: "rgba(180, 90, 255, 0.12)" },
+  ];
+  for (const item of landmarks) {
+    const p = toScreen(item);
+    const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, item.r);
+    glow.addColorStop(0, item.color);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, item.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawSafeArea() {
+  if (!world.safeArea || !settings.showSafeArea || Number(me?.floor || 1) !== 1) return;
+  const p = toScreen({ x: world.safeArea.x - (world.safeArea.width || 780) / 2 + 86, y: world.safeArea.y - (world.safeArea.height || 460) / 2 + 32 });
+  const label = "ZONA NEUTRA";
+  ctx.font = "900 11px Verdana, sans-serif";
+  ctx.textAlign = "center";
+  const width = ctx.measureText(label).width + 24;
+  ctx.fillStyle = "rgba(21,27,27,.88)";
+  roundRect(p.x - width / 2, p.y - 16, width, 24, 3);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(218,181,95,.65)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = "#f1d684";
+  ctx.fillText(label, p.x, p.y);
+}
+
+function drawPaths() {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(129, 94, 54, 0.20)";
+  ctx.lineWidth = 42;
+  ctx.beginPath();
+  const points = [
+    { x: 180, y: 920 },
+    { x: 610, y: 760 },
+    { x: 1120, y: 840 },
+    { x: 1530, y: 680 },
+    { x: 2210, y: 910 },
+  ].map(toScreen);
+  ctx.moveTo(points[0].x, points[0].y);
+  for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i].x, points[i].y);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(255, 225, 160, 0.07)";
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawDecor(item) {
+  const p = toScreen(item);
+  if (p.x < -90 || p.y < -90 || p.x > window.innerWidth + 90 || p.y > window.innerHeight + 90) return;
+  const s = item.size;
+  if (item.type === "tree") {
+    ctx.fillStyle = "rgba(5, 11, 8, 0.35)";
+    ctx.beginPath();
+    ctx.ellipse(p.x + 6 * s, p.y + 10 * s, 18 * s, 7 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#51351f";
+    ctx.fillRect(p.x - 3 * s, p.y - 8 * s, 6 * s, 18 * s);
+    ctx.fillStyle = "#1c6b43";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 18 * s, 18 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2c8a58";
+    ctx.beginPath();
+    ctx.arc(p.x - 8 * s, p.y - 22 * s, 12 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (item.type === "stone") {
+    ctx.fillStyle = "#5c6870";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 12 * s, 8 * s, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.beginPath();
+    ctx.ellipse(p.x - 3 * s, p.y - 3 * s, 4 * s, 2 * s, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (item.type === "tent") {
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath();
+    ctx.ellipse(p.x + 6 * s, p.y + 22 * s, 42 * s, 14 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = item.color || "#d8d2c8";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 34 * s);
+    ctx.lineTo(p.x + 44 * s, p.y + 28 * s);
+    ctx.lineTo(p.x - 44 * s, p.y + 28 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#6f5b47";
+    ctx.lineWidth = 3 * s;
+    ctx.stroke();
+    ctx.fillStyle = "#8b2634";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 20 * s);
+    ctx.lineTo(p.x + 14 * s, p.y + 25 * s);
+    ctx.lineTo(p.x - 14 * s, p.y + 25 * s);
+    ctx.closePath();
+    ctx.fill();
+  } else if (item.type === "crate") {
+    ctx.fillStyle = "#9b6a37";
+    ctx.fillRect(p.x - 18 * s, p.y - 18 * s, 36 * s, 36 * s);
+    ctx.strokeStyle = "#4d311c";
+    ctx.lineWidth = 3 * s;
+    ctx.strokeRect(p.x - 18 * s, p.y - 18 * s, 36 * s, 36 * s);
+    ctx.beginPath();
+    ctx.moveTo(p.x - 18 * s, p.y - 18 * s);
+    ctx.lineTo(p.x + 18 * s, p.y + 18 * s);
+    ctx.moveTo(p.x + 18 * s, p.y - 18 * s);
+    ctx.lineTo(p.x - 18 * s, p.y + 18 * s);
+    ctx.stroke();
+  } else if (item.type === "barrel") {
+    ctx.fillStyle = "#9a6231";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 18 * s, 24 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#4d311c";
+    ctx.lineWidth = 3 * s;
+    ctx.stroke();
+    ctx.strokeStyle = "#d2a15e";
+    ctx.beginPath();
+    ctx.moveTo(p.x - 15 * s, p.y - 7 * s);
+    ctx.lineTo(p.x + 15 * s, p.y - 7 * s);
+    ctx.moveTo(p.x - 15 * s, p.y + 8 * s);
+    ctx.lineTo(p.x + 15 * s, p.y + 8 * s);
+    ctx.stroke();
+  } else if (item.type === "campfire") {
+    ctx.fillStyle = "#5f3b27";
+    ctx.fillRect(p.x - 24 * s, p.y + 10 * s, 48 * s, 8 * s);
+    ctx.fillStyle = "rgba(255, 120, 42, 0.26)";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 38 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ffcf66";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 24 * s);
+    ctx.lineTo(p.x + 14 * s, p.y + 10 * s);
+    ctx.lineTo(p.x - 14 * s, p.y + 10 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#ff6838";
+    ctx.beginPath();
+    ctx.moveTo(p.x + 3 * s, p.y - 15 * s);
+    ctx.lineTo(p.x + 10 * s, p.y + 9 * s);
+    ctx.lineTo(p.x - 6 * s, p.y + 9 * s);
+    ctx.closePath();
+    ctx.fill();
+  } else if (item.type === "banner") {
+    ctx.strokeStyle = "#4d311c";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 38 * s);
+    ctx.lineTo(p.x, p.y + 32 * s);
+    ctx.stroke();
+    ctx.fillStyle = "#9f2d4b";
+    ctx.fillRect(p.x + 2 * s, p.y - 36 * s, 32 * s, 34 * s);
+    ctx.fillStyle = "#ffc766";
+    ctx.fillRect(p.x + 10 * s, p.y - 28 * s, 8 * s, 8 * s);
+  } else if (item.type === "sign") {
+    ctx.strokeStyle = "#4d311c";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 12 * s);
+    ctx.lineTo(p.x, p.y + 28 * s);
+    ctx.stroke();
+    ctx.fillStyle = "#b77a3c";
+    ctx.fillRect(p.x - 28 * s, p.y - 28 * s, 56 * s, 22 * s);
+    ctx.strokeStyle = "#4d311c";
+    ctx.lineWidth = 2 * s;
+    ctx.strokeRect(p.x - 28 * s, p.y - 28 * s, 56 * s, 22 * s);
+  } else if (item.type === "wagon") {
+    ctx.fillStyle = "#7b4f2e";
+    ctx.fillRect(p.x - 42 * s, p.y - 18 * s, 70 * s, 34 * s);
+    ctx.strokeStyle = "#3c2718";
+    ctx.lineWidth = 3 * s;
+    ctx.strokeRect(p.x - 42 * s, p.y - 18 * s, 70 * s, 34 * s);
+    ctx.fillStyle = "#1c1510";
+    ctx.beginPath();
+    ctx.arc(p.x - 26 * s, p.y + 20 * s, 10 * s, 0, Math.PI * 2);
+    ctx.arc(p.x + 18 * s, p.y + 20 * s, 10 * s, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = "rgba(125, 231, 255, 0.22)";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 24 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#7de7ff";
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 20 * s);
+    ctx.lineTo(p.x + 10 * s, p.y);
+    ctx.lineTo(p.x, p.y + 18 * s);
+    ctx.lineTo(p.x - 10 * s, p.y);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawSpriteShadow(x, y, w = 28, h = 9) {
+  ctx.fillStyle = "rgba(0,0,0,0.38)";
+  ctx.beginPath();
+  ctx.ellipse(x + 2, y + 18, w, h, 0, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPixelLimb(x1, y1, x2, y2, color, width = 5) {
+  ctx.strokeStyle = "#17130f";
+  ctx.lineWidth = width + 2;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+function drawEquipmentVisual(player, x, y) {
+  const equipment = player.equipment || {};
+  const weapon = equipment.arma;
+  const shield = equipment.escudo;
+  const helm = equipment.cabeca;
+  const amulet = equipment.amuleto;
+
+  if (shield || player.className === "Guardião") {
+    ctx.fillStyle = shield ? "#8a6a32" : "#6e7e91";
+    ctx.strokeStyle = "#d8d0c4";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x - 31, y - 6);
+    ctx.lineTo(x - 18, y - 13);
+    ctx.lineTo(x - 15, y + 11);
+    ctx.lineTo(x - 29, y + 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.fillRect(x - 24, y - 5, 4, 14);
+  }
+
+  if (weapon?.id === "oak-bow" || player.className === "Patrulheiro") {
+    ctx.strokeStyle = "#d9b06d";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x + 25, y, 17, -1.25, 1.25);
+    ctx.stroke();
+    ctx.strokeStyle = "#fff1b8";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 25, y - 15);
+    ctx.lineTo(x + 25, y + 15);
+    ctx.stroke();
+  } else if (weapon?.id === "apprentice-staff" || player.className === "Arcanista") {
+    ctx.strokeStyle = "#7b5730";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 23, y + 8);
+    ctx.lineTo(x + 33, y - 25);
+    ctx.stroke();
+    ctx.fillStyle = weapon ? "#7de7ff" : "#b58cff";
+    ctx.beginPath();
+    ctx.arc(x + 34, y - 30, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.55)";
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = weapon ? "#d7dce2" : "#c6ccd2";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 19, y + 11);
+    ctx.lineTo(x + 35, y - 17);
+    ctx.stroke();
+    ctx.strokeStyle = "#4c3420";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 17, y + 14);
+    ctx.lineTo(x + 23, y + 5);
+    ctx.stroke();
+  }
+
+  if (helm) {
+    ctx.fillStyle = "#9aa6ad";
+    ctx.beginPath();
+    ctx.arc(x, y - 29, 11, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#e4edf0";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  if (amulet) {
+    ctx.fillStyle = "#7de7ff";
+    ctx.beginPath();
+    ctx.arc(x, y - 5, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPlayer(player) {
+  const p = toScreen(player);
+  const style = classStyles[player.className] || classStyles.Guardião;
+  const isMe = player.id === me?.id;
+  const tick = state.now || Date.now();
+  const bob = Math.sin(tick / 170 + player.x * 0.018) * 1.4;
+  const skin = "#e6b083";
+  const hair = player.className === "Patrulheiro" ? "#263f2d" : player.className === "Arcanista" ? "#2c2557" : player.className === "Clérigo" ? "#e8dfbd" : "#ffd447";
+  const pants = player.className === "Clérigo" ? "#e2d9c5" : "#29313b";
+  const trim = player.equipment?.peitoral ? "#d3b461" : style.accent;
+
+  drawSpriteShadow(p.x, p.y, 22, 8);
+
+  drawPixelLimb(p.x - 6, p.y + 8 + bob, p.x - 8, p.y + 23 + bob, pants, 6);
+  drawPixelLimb(p.x + 6, p.y + 8 - bob, p.x + 8, p.y + 23 - bob, pants, 6);
+  ctx.fillStyle = "#17130f";
+  ctx.fillRect(p.x - 12, p.y + 22 + bob, 10, 4);
+  ctx.fillRect(p.x + 2, p.y + 22 - bob, 10, 4);
+
+  drawPixelLimb(p.x - 13, p.y - 5, p.x - 27, p.y + 9, skin, 5);
+  drawPixelLimb(p.x + 13, p.y - 5, p.x + 27, p.y + 9, skin, 5);
+
+  const bodyGradient = ctx.createLinearGradient(p.x, p.y - 18, p.x, p.y + 17);
+  bodyGradient.addColorStop(0, trim);
+  bodyGradient.addColorStop(0.42, style.color);
+  bodyGradient.addColorStop(1, "#222830");
+  ctx.fillStyle = bodyGradient;
+  roundRect(p.x - 15, p.y - 16, 30, 33, 5);
+  ctx.fill();
+  ctx.fillStyle = player.equipment?.peitoral ? "#8f98a4" : "#cfd6db";
+  ctx.beginPath();
+  ctx.ellipse(p.x - 17, p.y - 12, 10, 8, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(p.x + 17, p.y - 12, 10, 8, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.45)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.strokeStyle = isMe ? "#fff0b0" : "#181b1d";
+  ctx.lineWidth = isMe ? 2 : 1;
+  ctx.stroke();
+
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.fillRect(p.x - 9, p.y - 12, 18, 3);
+  ctx.fillStyle = "rgba(0,0,0,0.24)";
+  ctx.fillRect(p.x - 10, p.y + 4, 20, 3);
+
+  drawEquipmentVisual(player, p.x, p.y);
+
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 27, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#352116";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.fillStyle = hair;
+  ctx.beginPath();
+  ctx.arc(p.x - 1, p.y - 33, 12, Math.PI * 0.86, Math.PI * 2.07);
+  ctx.fill();
+  ctx.fillRect(p.x - 11, p.y - 33, 21, 6);
+  ctx.beginPath();
+  ctx.moveTo(p.x - 9, p.y - 29);
+  ctx.lineTo(p.x - 17, p.y - 19);
+  ctx.lineTo(p.x - 3, p.y - 27);
+  ctx.fill();
+
+  ctx.fillStyle = "#101820";
+  ctx.fillRect(p.x - 5, p.y - 28, 2, 2);
+  ctx.fillRect(p.x + 4, p.y - 28, 2, 2);
+  ctx.fillRect(p.x - 2, p.y - 22, 5, 1);
+
+  if (player.className === "Clérigo") {
+    ctx.strokeStyle = "#fff7c2";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 38, 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (player.shield > 0) {
+    ctx.strokeStyle = "rgba(125, 231, 255, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 30, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  drawName(p.x, p.y - 48, `${player.name} Nv.${player.level}`, isMe ? "#38ff52" : "#45e45d");
+}
+
+function drawNpc(npc) {
+  const p = toScreen(npc);
+  drawSpriteShadow(p.x, p.y, 18, 7);
+  const elder = npc.id === "elder-mira";
+  const robe = elder ? "#7b5ab6" : "#5e5140";
+  const trim = elder ? "#d8a5ff" : "#d9b36c";
+  drawPixelLimb(p.x - 11, p.y - 4, p.x - 25, p.y + 9, "#dfb083", 5);
+  drawPixelLimb(p.x + 11, p.y - 4, p.x + 25, p.y + 9, "#dfb083", 5);
+  ctx.fillStyle = robe;
+  roundRect(p.x - 15, p.y - 17, 30, 38, 5);
+  ctx.fill();
+  ctx.strokeStyle = trim;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = trim;
+  ctx.fillRect(p.x - 10, p.y - 10, 20, 3);
+  ctx.fillStyle = "#e8bd91";
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 27, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = elder ? "#f2f0df" : "#3f2b1d";
+  ctx.beginPath();
+  ctx.arc(p.x, p.y - 33, 10, Math.PI, Math.PI * 2);
+  ctx.fill();
+  if (!elder) {
+    ctx.strokeStyle = "#c59b61";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 23, p.y + 8);
+    ctx.lineTo(p.x + 31, p.y - 20);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#161a1e";
+  ctx.fillRect(p.x - 4, p.y - 29, 2, 2);
+  ctx.fillRect(p.x + 3, p.y - 29, 2, 2);
+  drawName(p.x, p.y - 46, `${npc.name}, ${npc.role}`, "#f0dcff");
+  if (me && Math.hypot(npc.x - me.x, npc.y - me.y) < 85) speech(p.x, p.y + 32, npc.text);
+}
+
+function drawMonster(monster) {
+  if (monster.hp <= 0) return;
+  const p = toScreen(monster);
+  const scale = monster.elite ? 1.3 : 1;
+  drawSpriteShadow(p.x, p.y, 25 * scale, 8 * scale);
+  ctx.fillStyle = monster.elite ? "#874252" : "#6b3a32";
+  ctx.beginPath();
+  ctx.ellipse(p.x - 2, p.y + 2, 23 * scale, 15 * scale, -0.08, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#2b1716";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = monster.elite ? "#3a1722" : "#2b1716";
+  ctx.beginPath();
+  ctx.arc(p.x + 16 * scale, p.y - 4, 10 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = monster.elite ? "#d98aff" : "#f0c4a0";
+  ctx.fillRect(p.x + 19 * scale, p.y - 7 * scale, 2 * scale, 2 * scale);
+  ctx.strokeStyle = monster.elite ? "#7de7ff" : "#d8d0c4";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(p.x + 20 * scale, p.y - 10 * scale);
+  ctx.lineTo(p.x + 33 * scale, p.y - 17 * scale);
+  ctx.moveTo(p.x + 20 * scale, p.y + 1 * scale);
+  ctx.lineTo(p.x + 34 * scale, p.y + 8 * scale);
+  ctx.stroke();
+  ctx.strokeStyle = "#2b1716";
+  ctx.lineWidth = 4;
+  for (const leg of [-13, -4, 8, 17]) {
+    ctx.beginPath();
+    ctx.moveTo(p.x + leg * scale, p.y + 10 * scale);
+    ctx.lineTo(p.x + (leg - 4) * scale, p.y + 20 * scale);
+    ctx.stroke();
+  }
+  if (monster.elite) {
+    ctx.strokeStyle = "rgba(125,231,255,0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x - 3, p.y + 1, 31, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(0,0,0,0.48)";
+  ctx.fillRect(p.x - 24, p.y - 35, 48, 6);
+  ctx.fillStyle = monster.elite ? "#b58cff" : "#ff7777";
+  ctx.fillRect(p.x - 24, p.y - 35, 48 * (monster.hp / monster.maxHp), 6);
+  const closeToPlayer = me && Math.hypot(monster.x - me.x, monster.y - me.y) < 160;
+  if (monster.elite || closeToPlayer) drawName(p.x, p.y - 44, monster.type, monster.elite ? "#e6d3ff" : "#ffc6c6");
+}
+function drawEffectUnder(effect) {
+  const p = toScreen(effect);
+  const age = ((state.now || Date.now()) - effect.at) / 1300;
+  const alpha = Math.max(0, 1 - age);
+  if (effect.type === "area") {
+    ctx.strokeStyle = `rgba(181, 140, 255, ${0.6 * alpha})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, (effect.radius || 120) * (0.45 + age * 0.7), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (effect.type === "bolt" && effect.tx) {
+    const target = toScreen({ x: effect.tx, y: effect.ty });
+    ctx.strokeStyle = `rgba(125, 231, 255, ${0.7 * alpha})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(target.x, target.y);
+    ctx.stroke();
+  }
+}
+
+function drawEffectOver(effect) {
+  const p = toScreen(effect);
+  const age = ((state.now || Date.now()) - effect.at) / 1300;
+  const alpha = Math.max(0, 1 - age);
+  if (!effect.text) return;
+  ctx.globalAlpha = alpha;
+  ctx.font = "900 15px Inter, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = effect.type === "loot" ? "#ffc766" : effect.type === "hit" ? "#ff8a8a" : "#7de7ff";
+  ctx.fillText(effect.text, p.x, p.y - 28 - age * 34);
+  ctx.globalAlpha = 1;
+}
+
+function drawVignette(width, height) {
+  const gradient = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.25, width / 2, height / 2, Math.max(width, height) * 0.72);
+  gradient.addColorStop(0, "rgba(0,0,0,0)");
+  gradient.addColorStop(1, "rgba(0,0,0,0.34)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+}
+
+function drawName(x, y, text, color) {
+  if (!settings.showNames) return;
+  ctx.font = "700 11px Verdana, Inter, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillText(text, x + 1, y + 1);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function speech(x, y, text) {
+  ctx.font = "11px Verdana, Inter, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  const shortText = text.length > 78 ? `${text.slice(0, 75)}...` : text;
+  const width = Math.min(320, ctx.measureText(shortText).width + 22);
+  ctx.fillStyle = "rgba(7, 12, 18, 0.86)";
+  roundRect(x - width / 2, y, width, 32, 10);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 199, 102, 0.22)";
+  ctx.stroke();
+  ctx.fillStyle = "#eef7ff";
+  ctx.fillText(shortText, x, y + 21);
+}
+
+function roundRect(x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
+}
+
+function ensureGameModeIntegrity() {
+  if (!me) return;
+  if (!document.body.classList.contains("game-active") || !loginPanel.classList.contains("hidden") || !characterPanel.classList.contains("hidden")) {
+    enterGameMode();
+  }
+}
+
+function loop() {
+  try {
+    ensureGameModeIntegrity();
+    drawWorld();
+  } catch (error) {
+    console.error("Loop de renderização falhou", error);
+  }
+  requestAnimationFrame(loop);
+}
+
+setInterval(sendInput, 55);
+loop();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Segunda passada visual: personagens mais compactos e isométricos.
+function drawEquipmentVisual(player, x, y) {
+  const equipment = player.equipment || {};
+  const weapon = equipment.arma;
+  const shield = equipment.escudo;
+  const helm = equipment.cabeca;
+  const amulet = equipment.amuleto;
+  const isGuardian = player.className === "Guardião";
+  const isRanger = player.className === "Patrulheiro";
+  const isMage = player.className === "Arcanista";
+
+  if (shield || isGuardian) {
+    const sx = x - 24;
+    const sy = y - 7;
+    ctx.fillStyle = shield ? "#9b7538" : "#73869b";
+    ctx.strokeStyle = "#1a1b1c";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy - 9);
+    ctx.lineTo(sx + 13, sy - 3);
+    ctx.lineTo(sx + 10, sy + 18);
+    ctx.lineTo(sx - 2, sy + 25);
+    ctx.lineTo(sx - 14, sy + 14);
+    ctx.lineTo(sx - 12, sy - 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.28)";
+    ctx.fillRect(sx - 5, sy - 2, 5, 17);
+  }
+
+  if (weapon?.id === "oak-bow" || isRanger) {
+    ctx.strokeStyle = "#d8aa65";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x + 24, y - 1, 18, -1.32, 1.28);
+    ctx.stroke();
+    ctx.strokeStyle = "#f8e8b8";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x + 23, y - 17);
+    ctx.lineTo(x + 23, y + 17);
+    ctx.stroke();
+  } else if (weapon?.id === "apprentice-staff" || isMage) {
+    ctx.strokeStyle = "#6e4724";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 21, y + 16);
+    ctx.lineTo(x + 31, y - 28);
+    ctx.stroke();
+    ctx.fillStyle = weapon ? "#73eaff" : "#b58cff";
+    ctx.beginPath();
+    ctx.arc(x + 32, y - 32, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.65)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = weapon ? "#e8edf0" : "#c1c8ce";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 15, y + 13);
+    ctx.lineTo(x + 33, y - 17);
+    ctx.stroke();
+    ctx.strokeStyle = "#4a2d18";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + 13, y + 17);
+    ctx.lineTo(x + 20, y + 5);
+    ctx.stroke();
+  }
+
+  if (helm) {
+    ctx.fillStyle = "#aab4ba";
+    ctx.beginPath();
+    ctx.arc(x, y - 31, 12, Math.PI * 0.95, Math.PI * 2.05);
+    ctx.fill();
+    ctx.strokeStyle = "#f1f7f8";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  if (amulet) {
+    ctx.fillStyle = "#7de7ff";
+    ctx.beginPath();
+    ctx.arc(x, y - 8, 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPlayer(player) {
+  const p = toScreen(player);
+  const isMe = player.id === me?.id;
+  const tick = state.now || Date.now();
+  const moving = Boolean(player.moving);
+  const stride = moving ? Math.sin(tick / 82) : 0;
+  const bodyBob = moving ? -Math.abs(Math.cos(tick / 82)) * 1.4 : 0;
+  const baseY = p.y + bodyBob;
+  const legSwing = stride * 3;
+  const armSwing = stride * 2;
+  const skin = "#e8b27f";
+  const classPalette = {
+    Guardião: { hair: "#ffd447", shirt: "#c0392f", dark: "#76251f", pants: "#22346a", shoulder: "#cfd7dc" },
+    Arcanista: { hair: "#31235c", shirt: "#7b5ab6", dark: "#342354", pants: "#20273c", shoulder: "#a993d8" },
+    Patrulheiro: { hair: "#25412d", shirt: "#2d8a57", dark: "#18462e", pants: "#2c3328", shoulder: "#95b68a" },
+    Clérigo: { hair: "#efe4b6", shirt: "#e7dcc1", dark: "#95876f", pants: "#d3c6a8", shoulder: "#fff3bd" },
+  };
+  const pal = classPalette[player.className] || classPalette.Guardião;
+  const armor = player.equipment?.peitoral;
+
+  drawSpriteShadow(p.x, p.y, 23, 8);
+
+  // Todo o corpo compartilha a mesma âncora; apenas as extremidades alternam o passo.
+  drawPixelLimb(p.x - 6, baseY + 7, p.x - 14, baseY + 24 + legSwing, pal.pants, 7);
+  drawPixelLimb(p.x + 7, baseY + 8, p.x + 11, baseY + 25 - legSwing, pal.pants, 7);
+  ctx.fillStyle = "#14100d";
+  roundRect(p.x - 20, baseY + 22 + legSwing, 13, 6, 3);
+  ctx.fill();
+  roundRect(p.x + 4, baseY + 23 - legSwing, 13, 6, 3);
+  ctx.fill();
+
+  // Braços aparecem atrás do equipamento, com pose de avanço.
+  drawPixelLimb(p.x - 13, baseY - 5, p.x - 28, baseY + 10 - armSwing, skin, 6);
+  drawPixelLimb(p.x + 12, baseY - 4, p.x + 27, baseY + 10 + armSwing, skin, 6);
+
+  // Tronco mais largo no topo, com cintura curta no estilo sprite 2D.
+  const bodyGradient = ctx.createLinearGradient(p.x, baseY - 18, p.x, baseY + 19);
+  bodyGradient.addColorStop(0, armor ? "#d3b461" : pal.shirt);
+  bodyGradient.addColorStop(0.58, armor ? "#9b8145" : pal.shirt);
+  bodyGradient.addColorStop(1, pal.dark);
+  ctx.fillStyle = bodyGradient;
+  ctx.beginPath();
+  ctx.moveTo(p.x - 17, baseY - 15);
+  ctx.lineTo(p.x + 16, baseY - 16);
+  ctx.lineTo(p.x + 13, baseY + 16);
+  ctx.lineTo(p.x - 12, baseY + 18);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = isMe ? "#fff0a8" : "#171a1b";
+  ctx.lineWidth = isMe ? 2 : 1;
+  ctx.stroke();
+
+  // Ombreiras grandes como na referência.
+  ctx.fillStyle = armor ? "#aeb7bd" : pal.shoulder;
+  ctx.strokeStyle = "#151718";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.ellipse(p.x - 18, baseY - 12, 11, 8, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(p.x + 18, baseY - 13, 11, 8, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.2)";
+  ctx.fillRect(p.x - 8, baseY - 10, 16, 3);
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fillRect(p.x - 10, baseY + 5, 20, 3);
+
+  drawEquipmentVisual(player, p.x, baseY);
+
+  // Cabeça maior e levemente virada para baixo.
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.ellipse(p.x, baseY - 28, 11, 12, 0.05, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#3b2415";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  // Cabelo com franja e volume lateral.
+  ctx.fillStyle = pal.hair;
+  ctx.beginPath();
+  ctx.arc(p.x - 1, baseY - 35, 12, Math.PI * 0.82, Math.PI * 2.08);
+  ctx.fill();
+  ctx.fillRect(p.x - 10, baseY - 35, 21, 7);
+  ctx.beginPath();
+  ctx.moveTo(p.x - 10, baseY - 31);
+  ctx.lineTo(p.x - 19, baseY - 20);
+  ctx.lineTo(p.x - 3, baseY - 28);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(p.x + 4, baseY - 34);
+  ctx.lineTo(p.x + 15, baseY - 25);
+  ctx.lineTo(p.x + 5, baseY - 28);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = "#111820";
+  ctx.fillRect(p.x - 5, baseY - 29, 2, 2);
+  ctx.fillRect(p.x + 4, baseY - 29, 2, 2);
+  ctx.fillStyle = "rgba(80,30,20,0.55)";
+  ctx.fillRect(p.x - 2, baseY - 23, 5, 1);
+
+  if (player.className === "Clérigo") {
+    ctx.strokeStyle = "#fff7c2";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, baseY - 41, 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (player.shield > 0) {
+    ctx.strokeStyle = "rgba(125, 231, 255, 0.62)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, baseY, 29, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  drawName(p.x, baseY - 50, `${player.name} Nv.${player.level}`, isMe ? "#38ff52" : "#45e45d");
+}
+
+function drawMonster(monster) {
+  if (monster.hp <= 0) return;
+  const p = toScreen(monster);
+  const kind = monster.kind || "boar";
+  const scale = monster.elite ? 1.25 : 1;
+  const palettes = {
+    boar: ["#6b3a32", "#2b1716", "#f0c4a0"],
+    wolf: ["#5e6570", "#20262c", "#dbe6ef"],
+    spider: ["#29242f", "#0f1015", "#b58cff"],
+    bandit: ["#775033", "#25170e", "#f1c38d"],
+    wisp: ["#45d7ff", "#164b6b", "#e7fbff"],
+    golem: ["#6e6f66", "#30332f", "#d8d3bd"],
+  };
+  const [main, dark, light] = palettes[kind] || palettes.boar;
+  drawSpriteShadow(p.x, p.y, 25 * scale, 8 * scale);
+
+  if (kind === "spider") {
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 3 * scale;
+    for (const leg of [-18, -9, 9, 18]) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + leg * 0.35, p.y + 3);
+      ctx.lineTo(p.x + leg * scale, p.y + 18 * scale);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(p.x + leg * 0.35, p.y - 3);
+      ctx.lineTo(p.x + leg * scale, p.y - 15 * scale);
+      ctx.stroke();
+    }
+    ctx.fillStyle = main;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 22 * scale, 16 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.fillRect(p.x - 6, p.y - 5, 3, 3);
+    ctx.fillRect(p.x + 4, p.y - 5, 3, 3);
+  } else if (kind === "wisp") {
+    const glow = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 34 * scale);
+    glow.addColorStop(0, monster.elite ? "rgba(181,140,255,0.85)" : "rgba(69,215,255,0.75)");
+    glow.addColorStop(1, "rgba(69,215,255,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 34 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = main;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 22 * scale);
+    ctx.quadraticCurveTo(p.x + 18 * scale, p.y - 2 * scale, p.x + 3 * scale, p.y + 20 * scale);
+    ctx.quadraticCurveTo(p.x - 18 * scale, p.y + 2 * scale, p.x, p.y - 22 * scale);
+    ctx.fill();
+  } else if (kind === "golem") {
+    ctx.fillStyle = main;
+    roundRect(p.x - 18 * scale, p.y - 18 * scale, 36 * scale, 38 * scale, 6 * scale);
+    ctx.fill();
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = dark;
+    roundRect(p.x - 25 * scale, p.y - 5 * scale, 12 * scale, 25 * scale, 4 * scale);
+    ctx.fill();
+    roundRect(p.x + 13 * scale, p.y - 5 * scale, 12 * scale, 25 * scale, 4 * scale);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.fillRect(p.x - 7, p.y - 6, 4, 4);
+    ctx.fillRect(p.x + 5, p.y - 6, 4, 4);
+  } else if (kind === "bandit") {
+    ctx.fillStyle = main;
+    roundRect(p.x - 13 * scale, p.y - 18 * scale, 26 * scale, 36 * scale, 5 * scale);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 28 * scale, 10 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = dark;
+    ctx.fillRect(p.x - 10 * scale, p.y - 34 * scale, 20 * scale, 7 * scale);
+    ctx.strokeStyle = "#d7dce2";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 16 * scale, p.y + 10 * scale);
+    ctx.lineTo(p.x + 31 * scale, p.y - 11 * scale);
+    ctx.stroke();
+  } else if (kind === "wolf") {
+    ctx.fillStyle = main;
+    ctx.beginPath();
+    ctx.ellipse(p.x - 3, p.y + 3, 25 * scale, 13 * scale, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 13 * scale, p.y - 8 * scale);
+    ctx.lineTo(p.x + 27 * scale, p.y - 18 * scale);
+    ctx.lineTo(p.x + 32 * scale, p.y + 1 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.fillRect(p.x + 26 * scale, p.y - 5 * scale, 3 * scale, 3 * scale);
+  } else {
+    ctx.fillStyle = monster.elite ? "#874252" : main;
+    ctx.beginPath();
+    ctx.ellipse(p.x - 2, p.y + 2, 23 * scale, 15 * scale, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.arc(p.x + 16 * scale, p.y - 4, 10 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 20 * scale, p.y - 10 * scale);
+    ctx.lineTo(p.x + 33 * scale, p.y - 17 * scale);
+    ctx.moveTo(p.x + 20 * scale, p.y + 1 * scale);
+    ctx.lineTo(p.x + 34 * scale, p.y + 8 * scale);
+    ctx.stroke();
+  }
+
+  if (monster.elite) {
+    ctx.strokeStyle = "rgba(255, 218, 142, 0.72)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 33 * scale, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = "rgba(0,0,0,0.52)";
+  ctx.fillRect(p.x - 24, p.y - 36, 48, 6);
+  ctx.fillStyle = monster.elite ? "#ffd36f" : "#ff7777";
+  ctx.fillRect(p.x - 24, p.y - 36, 48 * (monster.hp / monster.maxHp), 6);
+  const closeToPlayer = me && Math.hypot(monster.x - me.x, monster.y - me.y) < 170;
+  if (monster.elite || closeToPlayer) drawName(p.x, p.y - 45, monster.type, monster.elite ? "#ffe7a2" : "#ffc6c6");
+}
+

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Banco de dados · Asteria</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/ui-system.css?v=1" />
+    <link rel="stylesheet" href="/database.css?v=1" />
+  </head>
+  <body>
+    <main class="database-shell">
+      <header class="database-header">
+        <div>
+          <p class="eyebrow">Diagnóstico local</p>
+          <h1>Banco consolidado de Asteria</h1>
+          <p>Contas, personagens, progressão, inventário e histórico em um único SQLite.</p>
+        </div>
+        <a class="back-link" href="/">Voltar ao jogo</a>
+      </header>
+
+      <section id="database-status" class="status-card loading">
+        <span class="status-light"></span>
+        <div><strong>Verificando banco...</strong><small>Aguarde a resposta do servidor local.</small></div>
+        <button id="refresh-database" type="button">Testar novamente</button>
+      </section>
+
+      <section id="database-metrics" class="metric-grid" aria-label="Métricas do banco"></section>
+
+      <section class="data-panel">
+        <div class="data-panel-header">
+          <div><p class="eyebrow">Conta autenticada</p><h2 id="database-account">—</h2></div>
+          <span id="database-file" class="database-file">asteria.sqlite</span>
+        </div>
+        <div id="database-characters" class="character-table"></div>
+      </section>
+
+      <p id="database-help" class="database-help"></p>
+    </main>
+    <script src="/database-page.js?v=1"></script>
+  </body>
+</html>

@@ -1,0 +1,312 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Asteria Online</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/ui-system.css?v=1" />
+    <link rel="stylesheet" href="/layout-calibration.css?v=5" />
+  </head>
+  <body>
+    <main id="game-shell">
+      <div id="ambient-glow"></div>
+      <section id="login-panel" class="panel auth-panel">
+        <div class="login-card-top">
+          <div class="login-mark" aria-hidden="true">A</div>
+          <div>
+            <p class="eyebrow">Asteria Online</p>
+            <h1>Entrar no jogo</h1>
+          </div>
+        </div>
+
+        <p class="intro">Entre com sua conta local para continuar personagens, conquistas, inventário, equipamentos e evolução.</p>
+
+        <div class="login-form-box">
+          <label class="login-field" for="account-input">
+            <span class="login-field-title">Conta</span>
+            <span class="login-input-wrap">
+              <span class="login-input-icon" aria-hidden="true">👤</span>
+              <input id="account-input" type="text" minlength="3" maxlength="32" placeholder="Seu usuário" autocomplete="username" />
+            </span>
+          </label>
+          <label class="login-field" for="password-input">
+            <span class="login-field-title">Senha</span>
+            <span class="login-input-wrap">
+              <span class="login-input-icon" aria-hidden="true">🔒</span>
+              <input id="password-input" type="password" minlength="6" maxlength="72" placeholder="Sua senha" autocomplete="current-password" />
+            </span>
+          </label>
+        </div>
+
+        <p id="login-message" class="login-message" aria-live="polite"></p>
+
+        <div class="button-row login-actions">
+          <button id="login-button">Entrar</button>
+          <button id="signup-button" class="ghost-button" type="button">Criar conta</button>
+          <button id="settings-button" class="ghost-button" type="button">Configurações</button>
+        </div>
+
+        <div class="login-footer-note">
+          <span>Status: servidor local ativo</span>
+          <span>Senha protegida por hash e progresso salvo</span>
+        </div>
+      </section>
+
+      <section id="character-panel" class="panel auth-panel hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">Seleção de personagem</p>
+            <h1>Escolha seu herói</h1>
+          </div>
+          <button id="back-login-button" class="ghost-button">Trocar conta</button>
+        </div>
+        <p class="intro">Escolha um personagem salvo ou crie uma nova jornada. O histórico aparece no card do personagem.</p>
+
+        <section id="saved-characters" class="saved-characters">
+          <div class="panel-header compact">
+            <p class="eyebrow small">Personagens salvos</p>
+            <button id="refresh-characters-button" class="ghost-button" type="button">Atualizar</button>
+          </div>
+          <div id="saved-character-list" class="saved-character-list"></div>
+        </section>
+
+        <label>
+          Nome do herói
+          <input id="name-input" maxlength="18" value="Rafa" />
+        </label>
+
+        <input id="class-input" type="hidden" value="Guardião" />
+        <div id="class-card-grid">
+          <button class="class-card selected" data-class="Guardião">
+            <span class="class-icon">🛡️</span>
+            <strong>Guardião</strong>
+            <small>Vida alta, escudo e impacto em área.</small>
+          </button>
+          <button class="class-card" data-class="Arcanista">
+            <span class="class-icon">🔮</span>
+            <strong>Arcanista</strong>
+            <small>Mana alta, dano à distância e nova rúnica.</small>
+          </button>
+          <button class="class-card" data-class="Patrulheiro">
+            <span class="class-icon">🏹</span>
+            <strong>Patrulheiro</strong>
+            <small>Ágil, preciso e ótimo para kitar monstros.</small>
+          </button>
+          <button class="class-card" data-class="Clérigo">
+            <span class="class-icon">✨</span>
+            <strong>Clérigo</strong>
+            <small>Cura, proteção e luz contra as sombras.</small>
+          </button>
+        </div>
+
+        <div class="outfit-strip" aria-label="Cores visuais do personagem">
+          <span style="--swatch:#ffd36f"></span>
+          <span style="--swatch:#b58cff"></span>
+          <span style="--swatch:#7ee58c"></span>
+          <span style="--swatch:#fff7c2"></span>
+          <span style="--swatch:#7de7ff"></span>
+          <span style="--swatch:#ff6f79"></span>
+        </div>
+
+        <div id="character-preview-card">
+          <div class="preview-avatar atlas-avatar" data-class="Guardião"></div>
+          <div>
+            <strong id="preview-name">Rafa</strong>
+            <span id="preview-class">Guardião · personagem local persistente</span>
+          </div>
+        </div>
+
+        <button id="join-button">Entrar no mundo</button>
+        <p class="hint">Clique esquerdo move · clique direito usa skill · WASD/setas movem · 1/2/3 selecionam habilidades</p>
+      </section>
+      <div id="top-bars" class="hidden">
+        <div class="top-bar hp"><span id="hp-label">0 / 0</span></div>
+        <div class="top-bar mp"><span id="mp-label">0 / 0</span></div>
+      </div>
+
+      <canvas id="game" width="1280" height="720" aria-label="Mapa do jogo"></canvas>
+      <button id="game-menu-button" class="game-menu-button hidden" type="button">Menu</button>
+
+      <nav id="command-dock" class="hidden" aria-label="Comandos do jogo">
+        <button type="button" data-command="inventory" title="Abrir inventário (I)"><span>🎒</span><small>I</small></button>
+        <button type="button" data-command="progress" title="Abrir histórico (H)"><span>📜</span><small>H</small></button>
+        <button type="button" data-command="quests" title="Abrir diário de quests (Q)"><span>❗</span><small>Q</small></button>
+        <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
+        <button type="button" data-command="settings" title="Abrir configurações"><span>⚙️</span><small>Menu</small></button>
+        <button type="button" data-command="hud" title="Mostrar ou esconder painel lateral (F1)"><span>👁️</span><small>F1</small></button>
+        <button type="button" data-command="close" title="Fechar janela aberta (Esc)"><span>↩️</span><small>Esc</small></button>
+      </nav>
+
+      <aside id="right-sidebar" class="hidden">
+        <div id="minimap-panel" class="tibia-panel">
+          <div class="mini-map-title">Asteria</div>
+          <canvas id="minimap" width="180" height="140"></canvas>
+        </div>
+
+        <aside id="hud">
+        <div class="card" id="hero-card"></div>
+        </aside>
+      </aside>
+
+      <section id="settings-panel" class="panel hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">Sistema</p>
+            <h1>Configurações</h1>
+          </div>
+          <button id="close-settings-button" class="ghost-button" type="button">Fechar</button>
+        </div>
+        <label>
+          Volume geral
+          <input id="volume-input" type="range" min="0" max="100" value="70" />
+        </label>
+        <label>
+          Qualidade visual
+          <select id="quality-input">
+            <option value="alta">Alta</option>
+            <option value="media">Média</option>
+            <option value="leve">Leve</option>
+          </select>
+        </label>
+        <label class="check-row">
+          <input id="show-safe-area-input" type="checkbox" checked />
+          Mostrar área segura
+        </label>
+        <label class="check-row">
+          <input id="show-hud-input" type="checkbox" checked />
+          Mostrar HUD lateral
+        </label>
+        <label class="check-row">
+          <input id="show-chat-input" type="checkbox" checked />
+          Mostrar chat
+        </label>
+        <label class="check-row">
+          <input id="show-bars-input" type="checkbox" checked />
+          Mostrar barras de vida/mana
+        </label>
+        <label class="check-row">
+          <input id="show-skillbar-input" type="checkbox" checked />
+          Mostrar barra de habilidades
+        </label>
+        <label class="check-row">
+          <input id="show-skills-panel-input" type="checkbox" />
+          Mostrar painel de skills
+        </label>
+        <label class="check-row">
+          <input id="show-names-input" type="checkbox" checked />
+          Mostrar nomes no mapa
+        </label>
+        <div class="settings-actions">
+          <button id="back-character-button" class="ghost-button" type="button">Voltar aos personagens</button>
+          <button id="logout-button" class="ghost-button danger" type="button">Sair para login</button>
+          <a class="database-test-link" href="/database.html" target="_blank" rel="noopener">Testar banco de dados</a>
+        </div>
+        <p class="hint">Use Esc para fechar esta janela ou qualquer painel aberto.</p>
+      </section>
+
+      <section id="death-panel" class="panel hidden">
+        <div class="crest" aria-hidden="true">☾</div>
+        <p class="eyebrow">Você caiu em combate</p>
+        <h1>Ressurgir?</h1>
+        <p class="intro">Seu histórico foi salvo. Você pode retornar ao Círculo Lunar com parte da vida restaurada.</p>
+        <button id="respawn-button">Ressurgir no Círculo Lunar</button>
+      </section>
+
+      <section id="progress-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Crônica pessoal</p>
+            <h2>Conquistas & evolução</h2>
+          </div>
+          <span class="hint">H</span>
+        </div>
+        <div id="progress-summary"></div>
+        <div id="achievement-list"></div>
+        <div id="history-list"></div>
+      </section>
+
+      <section id="quests-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Diário de aventuras</p>
+            <h2>Quests de Asteria</h2>
+          </div>
+          <span class="hint">Q</span>
+        </div>
+        <p class="quest-intro">Cada andar possui uma missão própria. Conclua o objetivo e resgate a recompensa aqui.</p>
+        <div id="quest-list"></div>
+      </section>
+
+      <section id="skills-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Personagem</p>
+            <h2>Skills</h2>
+          </div>
+          <span class="hint">C</span>
+        </div>
+        <div id="skills-list"></div>
+      </section>
+
+      <section id="inventory" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Mochila</p>
+            <h2>Inventário</h2>
+          </div>
+          <span class="hint">I</span>
+        </div>
+        <div id="equipment-layout">
+          <div class="equip-column">
+            <div class="equip-slot" data-slot="cabeca">Elmo</div>
+            <div class="equip-slot" data-slot="arma">Arma</div>
+            <div class="equip-slot" data-slot="anel">Anel</div>
+          </div>
+          <div class="paper-doll">
+            <div class="paper-head"></div>
+            <div class="paper-body"></div>
+            <div class="paper-legs"></div>
+          </div>
+          <div class="equip-column">
+            <div class="equip-slot" data-slot="peitoral">Peito</div>
+            <div class="equip-slot" data-slot="escudo">Escudo</div>
+            <div class="equip-slot" data-slot="amuleto">Amuleto</div>
+          </div>
+        </div>
+        <div class="inventory-wallet"><span class="wallet-label"><span class="gold-atlas-icon" aria-hidden="true"></span>Ouro</span><strong id="inventory-gold">0</strong></div>
+        <div id="inventory-grid"></div>
+      </section>
+
+      <section id="skillbar" class="hidden"></section>
+
+      <section id="bottom-console" class="hidden">
+        <div class="console-tabs" role="tablist" aria-label="Canais de mensagem">
+          <button type="button" class="active" data-chat-channel="all">Todos</button>
+          <button type="button" data-chat-channel="local">Jogadores</button>
+          <button type="button" data-chat-channel="system">Sistema</button>
+        </div>
+        <section id="chat">
+        <p class="chat-title"><span id="chat-channel-title">Todos os canais</span><span id="chat-status">Enter para conversar</span></p>
+        <div id="chat-log"></div>
+        <form id="chat-form">
+          <input id="chat-input" maxlength="160" autocomplete="off" placeholder="Mensagem local ou /pvp..." />
+          <span id="chat-counter">0/160</span>
+          <button>Enviar</button>
+        </form>
+        </section>
+      </section>
+    </main>
+    <script src="/game.js?v=14"></script>
+    <script src="/item-sprite-system.js?v=1"></script>
+    <script src="/sprite-system.js?v=14"></script>
+    <script src="/world-sprite-system.js?v=2"></script>
+  </body>
+</html>
+
+
+
+
+
+

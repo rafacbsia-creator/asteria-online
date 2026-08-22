@@ -1,0 +1,1683 @@
+﻿const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { createDatabase } = require("./database");
+
+const PORT = Number(process.env.PORT || 3000);
+const PUBLIC_DIR = path.join(__dirname, "..", "public");
+const DATA_DIR = path.join(__dirname, "..", "data");
+const CHARACTERS_FILE = path.join(DATA_DIR, "characters.json");
+const ACCOUNTS_FILE = path.join(DATA_DIR, "accounts.json");
+const SUPABASE_URL = String(process.env.SUPABASE_URL || "https://uoztxjnnpfzacbcsjoxp.supabase.co").replace(/\/$/, "");
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "sb_publishable_65U4aYctxPOYUmZZvVQLQQ_OxIqMSo9";
+const LOCAL_SESSION_SECRET = process.env.LOCAL_SESSION_SECRET || crypto.createHash("sha256").update(`${__dirname}:asteria-local-session`).digest("hex");
+
+const WORLD = {
+  width: 3200,
+  height: 2200,
+  spawn: { x: 1200, y: 820 },
+  safeArea: { x: 1180, y: 840, width: 780, height: 510, shape: "rectangle", name: "Vila Lunar de Asteria" },
+  citadel: {
+    x: 1180,
+    y: 840,
+    width: 780,
+    height: 510,
+    wallThickness: 28,
+    gate: { side: "south", x: 1180, width: 150 },
+    name: "Cidadela Lunar",
+  },
+  floors: [
+    { id: 1, name: "Andar 1 · Cidadela Lunar", danger: "Baixo", spawn: { x: 1180, y: 840 }, settlement: { x: 1180, y: 840, width: 780, height: 510, name: "Cidadela Lunar", theme: "lunar" } },
+    { id: 2, name: "Andar 2 · Vila do Bosque", danger: "Médio", spawn: { x: 1720, y: 1050 }, settlement: { x: 1720, y: 1050, width: 720, height: 480, name: "Vila Raiz-Funda", theme: "forest" } },
+    { id: 3, name: "Andar 3 · Fortaleza em Ruínas", danger: "Alto", spawn: { x: 1040, y: 1260 }, settlement: { x: 1040, y: 1260, width: 760, height: 500, name: "Bastião de Cinza", theme: "ruins" } },
+    { id: 4, name: "Andar 4 · Cripta Ancestral", danger: "Elite", spawn: { x: 2060, y: 980 }, settlement: { x: 2060, y: 980, width: 700, height: 470, name: "Santuário Ancestral", theme: "crypt" } },
+  ],
+};
+
+const QUEST_DEFINITIONS = [
+  { id: "citadel-patrol", title: "Patrulha da Cidadela", description: "Derrote criaturas próximas aos muros da Cidadela Lunar.", floor: 1, target: 5, kinds: ["boar", "wolf"], reward: { xp: 90, gold: 75, itemId: "moon-herb", qty: 2 } },
+  { id: "forest-roots", title: "Raízes do Bosque", description: "Proteja a Vila Raiz-Funda das criaturas sombrias.", floor: 2, target: 7, kinds: ["wolf", "spider", "bandit"], reward: { xp: 190, gold: 150, itemId: "mana-dew", qty: 2 } },
+  { id: "ashes-of-the-bastion", title: "Cinzas do Bastião", description: "Limpe as ruínas e recupere a rota dos mercadores.", floor: 3, target: 9, kinds: ["spider", "bandit", "wisp"], reward: { xp: 330, gold: 260, itemId: "small-gold-pouch", qty: 2 } },
+  { id: "ancestral-awakening", title: "Despertar Ancestral", description: "Vença os guardiões da cripta e encerre o ritual.", floor: 4, target: 5, kinds: ["bandit", "wisp", "golem"], reward: { xp: 560, gold: 440, itemId: "royal-gold-cache", qty: 1 } },
+];
+
+function baseQuests(saved = {}) {
+  return Object.fromEntries(QUEST_DEFINITIONS.map((quest) => [quest.id, {
+    progress: Math.min(quest.target, Number(saved?.[quest.id]?.progress || 0)),
+    completed: Boolean(saved?.[quest.id]?.completed),
+    claimed: Boolean(saved?.[quest.id]?.claimed),
+  }]));
+}
+
+function floorConfig(floor = 1) {
+  return WORLD.floors.find((entry) => entry.id === Number(floor)) || WORLD.floors[0];
+}
+
+function spawnForFloor(floor = 1) {
+  return floorConfig(floor).spawn || WORLD.spawn;
+}
+
+const CLASS_CONFIG = {
+  Guardião: {
+    maxHp: 130,
+    maxMana: 70,
+    damage: 12,
+    armor: 3,
+    skills: [
+      { id: "slash", name: "Corte Lunar", key: "1", cooldown: 650, mana: 0, range: 92, damage: 18, type: "single" },
+      { id: "bulwark", name: "Bastião", key: "2", cooldown: 6000, mana: 18, type: "self", heal: 10, shield: 18 },
+      { id: "taunt", name: "Impacto", key: "3", cooldown: 3500, mana: 16, range: 135, damage: 10, type: "area" },
+    ],
+  },
+  Arcanista: {
+    maxHp: 90,
+    maxMana: 130,
+    damage: 10,
+    armor: 0,
+    skills: [
+      { id: "spark", name: "Fagulha Astral", key: "1", cooldown: 500, mana: 8, range: 175, damage: 16, type: "single" },
+      { id: "nova", name: "Nova Rúnica", key: "2", cooldown: 4200, mana: 24, range: 155, damage: 22, type: "area" },
+      { id: "mend", name: "Véu Arcano", key: "3", cooldown: 6500, mana: 20, type: "self", heal: 20, shield: 8 },
+    ],
+  },
+  Patrulheiro: {
+    maxHp: 105,
+    maxMana: 95,
+    damage: 11,
+    armor: 1,
+    skills: [
+      { id: "arrow", name: "Flecha Certeira", key: "1", cooldown: 450, mana: 0, range: 190, damage: 14, type: "single" },
+      { id: "volley", name: "Saraivada", key: "2", cooldown: 3800, mana: 18, range: 165, damage: 16, type: "area" },
+      { id: "roll", name: "Passo Verde", key: "3", cooldown: 5200, mana: 14, type: "self", heal: 8, speedBurst: 1400 },
+    ],
+  },
+  Clérigo: {
+    maxHp: 115,
+    maxMana: 115,
+    damage: 9,
+    armor: 1,
+    skills: [
+      { id: "smite", name: "Luz Punitiva", key: "1", cooldown: 650, mana: 8, range: 145, damage: 15, type: "single" },
+      { id: "radiance", name: "Aurora", key: "2", cooldown: 5000, mana: 22, range: 135, damage: 12, type: "area", heal: 8 },
+      { id: "heal", name: "Prece Viva", key: "3", cooldown: 6500, mana: 20, type: "self", heal: 28 },
+    ],
+  },
+};
+
+const ITEM_POOL = [
+  { id: "moon-herb", name: "Erva Lunar", icon: "\u{1F33F}", rarity: "comum", kind: "consum?vel", heal: 28, usable: true, text: "Clique para restaurar 28 de vida." },
+  { id: "mana-dew", name: "Orvalho de Mana", icon: "\u{1F4A7}", rarity: "comum", kind: "consum?vel", manaHeal: 24, usable: true, text: "Clique para restaurar 24 de mana." },
+  { id: "rune-shard", name: "Fragmento R?nico", icon: "\u{1F537}", rarity: "comum", kind: "material", shield: 8, usable: true, text: "Clique para converter em escudo r?nico." },
+  { id: "boar-tusk", name: "Presa R?nica", icon: "\u{1F9B7}", rarity: "incomum", kind: "trof?u", shield: 14, usable: true, text: "Clique para esmagar e ganhar escudo tempor?rio." },
+  { id: "iron-sword", name: "Espada de Ferro", icon: "\u{1F5E1}\uFE0F", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 3, usable: true, bonus: "+3 dano", text: "Clique para equipar na m?o principal." },
+  { id: "oak-bow", name: "Arco de Carvalho", icon: "\u{1F3F9}", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 2, usable: true, bonus: "+2 dano", text: "Clique para equipar como arma ? dist?ncia." },
+  { id: "apprentice-staff", name: "Cajado de Aprendiz", icon: "\u{1FA84}", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 2, manaBonus: 12, usable: true, bonus: "+2 dano, +12 mana", text: "Clique para equipar como foco arcano." },
+  { id: "wooden-shield", name: "Escudo de Madeira", icon: "\u{1F6E1}\uFE0F", rarity: "incomum", kind: "equipamento", equipSlot: "escudo", shieldBonus: 10, usable: true, bonus: "+10 escudo", text: "Clique para equipar na m?o secund?ria." },
+  { id: "leather-armor", name: "Armadura de Couro", icon: "\u{1F94B}", rarity: "raro", kind: "equipamento", equipSlot: "peitoral", maxHpBonus: 20, usable: true, bonus: "+20 vida", text: "Clique para vestir." },
+  { id: "copper-ring", name: "Anel de Cobre Antigo", icon: "\u{1F48D}", rarity: "raro", kind: "equipamento", equipSlot: "anel", damageBonus: 1, manaBonus: 8, usable: true, bonus: "+1 dano, +8 mana", text: "Clique para equipar. Concede dano e mana." },
+  { id: "moon-helm", name: "Elmo Lunar", icon: "\u26D1\uFE0F", rarity: "?pico", kind: "equipamento", equipSlot: "cabeca", maxHpBonus: 30, shieldBonus: 16, usable: true, bonus: "+30 vida, +16 escudo", text: "Clique para equipar na cabe?a." },
+  { id: "alpha-claw", name: "Garra do Alfa", icon: "\u{1F9FF}", rarity: "?pico", kind: "equipamento", equipSlot: "amuleto", damageBonus: 4, maxHpBonus: 15, usable: true, bonus: "+4 dano, +15 vida", text: "Clique para equipar como amuleto." },
+  { id: "small-gold-pouch", name: "Bolsa de Moedas", icon: "\u{1F45B}", rarity: "comum", kind: "tesouro", goldValue: 12, usable: true, text: "Clique para abrir e receber ouro." },
+  { id: "wolf-pelt", name: "Pele de Lobo", icon: "\u{1F9E5}", rarity: "comum", kind: "material", shield: 10, usable: true, text: "Clique para improvisar prote??o." },
+  { id: "spider-silk", name: "Seda Sombria", icon: "\u{1F578}\uFE0F", rarity: "incomum", kind: "material", manaHeal: 16, usable: true, text: "Clique para canalizar energia arcana." },
+  { id: "bandit-dagger", name: "Adaga do Saqueador", icon: "\u{1F5E1}\uFE0F", rarity: "raro", kind: "equipamento", equipSlot: "arma", damageBonus: 5, usable: true, bonus: "+5 dano", text: "Clique para equipar uma l?mina r?pida." },
+  { id: "wisp-orb", name: "Orbe de Fogo-F?tuo", icon: "\u{1F535}", rarity: "raro", kind: "equipamento", equipSlot: "amuleto", manaBonus: 18, damageBonus: 2, usable: true, bonus: "+18 mana, +2 dano", text: "Clique para equipar como amuleto arcano." },
+  { id: "golem-core", name: "N?cleo de Golem", icon: "\u{1FAA8}", rarity: "?pico", kind: "equipamento", equipSlot: "peitoral", maxHpBonus: 35, shieldBonus: 24, usable: true, bonus: "+35 vida, +24 escudo", text: "Clique para vestir uma armadura pesada." },
+  { id: "royal-gold-cache", name: "Tesouro Antigo", icon: "\u{1F4B0}", rarity: "?pico", kind: "tesouro", goldValue: 60, usable: true, text: "Clique para abrir e receber bastante ouro." },
+];
+
+const MONSTER_TYPES = [
+  { id: "boar", name: "Javali Rúnico", eliteName: "Javali Alfa Rúnico", hp: 38, damage: 6, xp: 12, gold: [4, 8], speed: 1.15, loot: ["boar-tusk", "rune-shard", "moon-herb", "small-gold-pouch"] },
+  { id: "wolf", name: "Lobo Cinzento", eliteName: "Lobo Lunar", hp: 46, damage: 8, xp: 16, gold: [6, 11], speed: 1.55, loot: ["wolf-pelt", "iron-sword", "moon-herb", "small-gold-pouch"] },
+  { id: "spider", name: "Aranha Sombria", eliteName: "Tecelã Sombria", hp: 34, damage: 9, xp: 15, gold: [5, 10], speed: 1.35, loot: ["spider-silk", "mana-dew", "copper-ring", "small-gold-pouch"] },
+  { id: "bandit", name: "Saqueador da Trilha", eliteName: "Capitão Saqueador", hp: 58, damage: 11, xp: 22, gold: [12, 22], speed: 1.2, loot: ["bandit-dagger", "oak-bow", "leather-armor", "small-gold-pouch"] },
+  { id: "wisp", name: "Fogo-Fátuo", eliteName: "Fogo-Fátuo Ancião", hp: 30, damage: 12, xp: 24, gold: [10, 18], speed: 1.75, loot: ["wisp-orb", "mana-dew", "apprentice-staff", "spider-silk"] },
+  { id: "golem", name: "Golem de Pedra", eliteName: "Golem Ancestral", hp: 86, damage: 14, xp: 34, gold: [18, 32], speed: 0.72, loot: ["golem-core", "moon-helm", "royal-gold-cache", "rune-shard"] },
+];
+
+function loadJsonFile(file, label) {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    if (!fs.existsSync(file)) return {};
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    console.warn(`Não foi possível carregar ${label}:`, error.message);
+    return {};
+  }
+}
+
+function loadCharacters() {
+  return loadJsonFile(CHARACTERS_FILE, "personagens");
+}
+
+const database = createDatabase(DATA_DIR);
+database.importLegacy(loadJsonFile(ACCOUNTS_FILE, "contas"), loadCharacters());
+const characterStore = database.loadCharacters();
+const accountStore = database.loadAccounts();
+
+function characterKey(userId, name, className) {
+  return `${userId}::${String(name || "viajante").trim().toLowerCase()}::${className}`;
+}
+
+function legacyCharacterKey(name, className) {
+  return `${String(name || "viajante").trim().toLowerCase()}::${className}`;
+}
+
+function snapshotPlayer(player) {
+  return {
+    userId: player.userId,
+    account: player.account || "",
+    name: player.name,
+    className: player.className,
+    hp: player.hp,
+    maxHp: player.maxHp,
+    mana: player.mana,
+    maxMana: player.maxMana,
+    level: player.level,
+    xp: player.xp,
+    gold: player.gold,
+    floor: player.floor || 1,
+    rescueAvailableAt: player.rescueAvailableAt || 0,
+    inventory: player.inventory,
+    equipment: player.equipment || {},
+    proficiencies: player.proficiencies || baseProficiencies(player.className),
+    talentPoints: player.talentPoints || 0,
+    attributes: player.attributes || baseAttributes(),
+    stats: player.stats || {},
+    history: player.history || [],
+    achievements: player.achievements || [],
+    quests: baseQuests(player.quests),
+    createdAt: player.createdAt,
+    updatedAt: Date.now(),
+  };
+}
+
+function persistPlayer(player) {
+  if (!player) return;
+  const key = player.storageKey || characterKey(player.userId, player.name, player.className);
+  const snapshot = snapshotPlayer(player);
+  characterStore[key] = snapshot;
+  database.upsertCharacter(key, snapshot);
+}
+
+function addHistory(player, type, text, extra = {}) {
+  player.history = player.history || [];
+  player.history.unshift({ id: crypto.randomUUID(), at: Date.now(), type, text, ...extra });
+  player.history = player.history.slice(0, 80);
+  persistPlayer(player);
+}
+
+function unlockAchievement(player, id, name, text) {
+  player.achievements = player.achievements || [];
+  if (player.achievements.some((item) => item.id === id)) return;
+  player.achievements.unshift({ id, name, text, at: Date.now() });
+  addHistory(player, "achievement", `Conquista desbloqueada: ${name}`);
+  addChat("Conquista", `${player.name} desbloqueou: ${name}.`);
+}
+
+function baseStats() {
+  return { kills: 0, eliteKills: 0, deaths: 0, itemsFound: 0, itemsUsed: 0, goldEarned: 0, xpEarned: 0, levelUps: 0 };
+}
+
+function baseAttributes() {
+  return { power: 0, vitality: 0, focus: 0, resilience: 0 };
+}
+
+function playerAttributes(player) {
+  return { ...baseAttributes(), ...(player.attributes || {}) };
+}
+
+function baseProficiencies(className) {
+  const levels = {
+    "Guardião": { melee: 10, distance: 1, magic: 1, defense: 10 },
+    Arcanista: { melee: 1, distance: 2, magic: 10, defense: 3 },
+    Patrulheiro: { melee: 3, distance: 10, magic: 2, defense: 5 },
+    "Clérigo": { melee: 3, distance: 1, magic: 8, defense: 7 },
+  }[className] || { melee: 5, distance: 5, magic: 5, defense: 5 };
+  return Object.fromEntries(Object.entries(levels).map(([key, level]) => [key, { level, xp: 0 }]));
+}
+
+function proficiencyTarget(level) {
+  return 24 + Number(level || 1) * 16;
+}
+
+function gainProficiency(player, key, amount = 1) {
+  player.proficiencies = { ...baseProficiencies(player.className), ...(player.proficiencies || {}) };
+  const skill = player.proficiencies[key] || { level: 1, xp: 0 };
+  skill.xp = Number(skill.xp || 0) + amount;
+  while (skill.xp >= proficiencyTarget(skill.level) && skill.level < 100) {
+    skill.xp -= proficiencyTarget(skill.level);
+    skill.level += 1;
+    const label = key === "melee" ? "Combate" : key === "distance" ? "Distância" : key === "magic" ? "Magia" : "Defesa";
+    addHistory(player, "proficiency", `${label} avançou para ${skill.level}.`, { proficiency: key, level: skill.level });
+  }
+  player.proficiencies[key] = skill;
+  persistPlayer(player);
+}
+
+function classAttackProficiency(player) {
+  if (player.className === "Patrulheiro") return "distance";
+  if (player.className === "Arcanista" || player.className === "Clérigo") return "magic";
+  return "melee";
+}
+
+const players = new Map();
+const sockets = new Set();
+const effects = [];
+const chat = [
+  {
+    id: crypto.randomUUID(),
+    at: Date.now(),
+    name: "Sistema",
+    text: "Bem-vindo à Clareira Lunar de Asteria. Agora o mundo pulsa em tempo real via WebSocket.",
+    channel: "system",
+    kind: "system",
+  },
+];
+
+const npcs = [
+  { id: "elder-mira", name: "Mira", role: "Anciã Lunar", x: 1180, y: 705, floor: 1, direction: "south", text: "Bem-vindo à Vila Lunar. O templo ao norte guarda a memória dos viajantes." },
+  { id: "blacksmith-orun", name: "Orun", role: "Forjador de Runas", x: 1390, y: 885, floor: 1, direction: "west", text: "Esta é a forja da vila. Traga presas, núcleos e fragmentos encontrados na caçada." },
+  { id: "merchant-lyra", name: "Lyra", role: "Mercadora da Vila", x: 970, y: 850, floor: 1, direction: "east", text: "O mercado fica a oeste. Abra bolsas de moedas e use seus itens diretamente na mochila." },
+  { id: "warden-tor", name: "Tor", role: "Guarda do Portão Sul", x: 1180, y: 1015, floor: 1, direction: "north", text: "Além do portão termina a zona neutra. Prepare seu equipamento antes de sair." },
+  { id: "druid-ena", name: "Ena", role: "Druida Raiz-Funda", x: 1640, y: 980, floor: 2, direction: "south", text: "As raízes sentem cada criatura que invade o bosque. Ajude-nos a contê-las." },
+  { id: "scout-varen", name: "Varen", role: "Batedor do Bosque", x: 1810, y: 1120, floor: 2, direction: "west", text: "A estrada oriental leva aos ninhos. Não avance sem poções." },
+  { id: "archivist-sel", name: "Sel", role: "Arquivista das Cinzas", x: 960, y: 1190, floor: 3, direction: "east", text: "As ruínas guardam relíquias e perigos na mesma medida." },
+  { id: "captain-brann", name: "Brann", role: "Capitão do Bastião", x: 1120, y: 1340, floor: 3, direction: "north", text: "Expulse os saqueadores e a passagem voltará a ser segura." },
+  { id: "oracle-nyx", name: "Nyx", role: "Oráculo Ancestral", x: 1980, y: 910, floor: 4, direction: "south", text: "O núcleo da cripta despertou. Somente os mais preparados devem prosseguir." },
+  { id: "keeper-dor", name: "Dor", role: "Guardião da Cripta", x: 2140, y: 1050, floor: 4, direction: "west", text: "Os golens protegem tesouros antigos, mas cobram um preço alto." },
+];
+
+const monsters = Array.from({ length: 40 }, (_, index) => createMonster(index + 1));
+
+
+const verifiedTokens = new Map();
+
+function unauthorized(message = "Sessão ausente ou expirada.") {
+  const error = new Error(message);
+  error.statusCode = 401;
+  return error;
+}
+
+function bearerToken(req) {
+  const header = String(req.headers.authorization || "");
+  return header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+}
+
+function normalizeAccount(value) {
+  return String(value || "").trim().toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 32);
+}
+
+function passwordHash(password, salt) {
+  return `scrypt$${crypto.scryptSync(String(password), salt, 32).toString("hex")}`;
+}
+
+function verifyPassword(password, account) {
+  const stored = String(account?.passwordHash || "");
+  const expected = stored.startsWith("scrypt$")
+    ? passwordHash(password, account.salt)
+    : crypto.createHash("sha256").update(`${account.salt}:${password}`).digest("hex");
+  const actualBuffer = Buffer.from(stored);
+  const expectedBuffer = Buffer.from(expected);
+  return actualBuffer.length === expectedBuffer.length && crypto.timingSafeEqual(actualBuffer, expectedBuffer);
+}
+
+function localUser(account) {
+  const key = normalizeAccount(account?.username || account);
+  const username = account?.username || key;
+  return { id: `local:${key}`, email: "", user_metadata: { username }, local: true };
+}
+
+function createLocalToken(username) {
+  const encoded = Buffer.from(normalizeAccount(username)).toString("base64url");
+  const expires = Math.floor(Date.now() / 1000) + 12 * 60 * 60;
+  const signature = crypto.createHmac("sha256", LOCAL_SESSION_SECRET).update(`${encoded}.${expires}`).digest("base64url");
+  return `local.${encoded}.${expires}.${signature}`;
+}
+
+function verifyLocalToken(token) {
+  if (!String(token).startsWith("local.")) return null;
+  const [, encoded, expires, signature] = String(token).split(".");
+  if (!encoded || !expires || !signature || Number(expires) <= Math.floor(Date.now() / 1000)) throw unauthorized();
+  const expected = crypto.createHmac("sha256", LOCAL_SESSION_SECRET).update(`${encoded}.${expires}`).digest("base64url");
+  const actualBuffer = Buffer.from(signature);
+  const expectedBuffer = Buffer.from(expected);
+  if (actualBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(actualBuffer, expectedBuffer)) throw unauthorized();
+  const key = normalizeAccount(Buffer.from(encoded, "base64url").toString("utf8"));
+  const account = accountStore[key];
+  if (!account) throw unauthorized("Conta local não encontrada.");
+  return localUser(account);
+}
+
+function authenticateLocalAccount(username, password, create = false) {
+  const key = normalizeAccount(username);
+  if (key.length < 3) throw unauthorized("A conta precisa ter pelo menos 3 caracteres.");
+  if (String(password || "").length < 6) throw unauthorized("A senha precisa ter pelo menos 6 caracteres.");
+  let account = accountStore[key];
+  if (create) {
+    if (account) {
+      const error = new Error("Esta conta já existe.");
+      error.statusCode = 409;
+      throw error;
+    }
+    const salt = crypto.randomBytes(12).toString("hex");
+    account = { username: String(username).trim().slice(0, 32), salt, passwordHash: passwordHash(password, salt), createdAt: Date.now(), lastLoginAt: Date.now() };
+    accountStore[key] = account;
+  } else {
+    if (!account || !verifyPassword(password, account)) throw unauthorized("Conta ou senha inválida.");
+    if (!String(account.passwordHash).startsWith("scrypt$")) account.passwordHash = passwordHash(password, account.salt);
+    account.lastLoginAt = Date.now();
+  }
+  database.upsertAccount(key, account);
+  const user = localUser(account);
+  return { user, access_token: createLocalToken(account.username), token_type: "bearer", expires_in: 43200 };
+}
+
+async function verifyAccessToken(token) {
+  if (!token) throw unauthorized();
+  const local = verifyLocalToken(token);
+  if (local) return local;
+  const cached = verifiedTokens.get(token);
+  if (cached && cached.expiresAt > Date.now()) return cached.user;
+
+  let response;
+  try {
+    response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      headers: {
+        apikey: SUPABASE_PUBLISHABLE_KEY,
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch (_) {
+    const error = new Error("Não foi possível validar a sessão com o Supabase.");
+    error.statusCode = 503;
+    throw error;
+  }
+
+  if (!response.ok) {
+    verifiedTokens.delete(token);
+    throw unauthorized();
+  }
+
+  const user = await response.json();
+  verifiedTokens.set(token, { user, expiresAt: Date.now() + 20_000 });
+  if (verifiedTokens.size > 250) verifiedTokens.delete(verifiedTokens.keys().next().value);
+  return user;
+}
+
+function displayName(user) {
+  return String(user?.user_metadata?.username || user?.email?.split("@")[0] || "Viajante").slice(0, 18);
+}
+
+function ownedPlayer(playerId, userId) {
+  const player = players.get(playerId);
+  if (!player || player.userId !== userId) {
+    const error = new Error("Personagem não encontrado para esta conta.");
+    error.statusCode = 404;
+    throw error;
+  }
+  return player;
+}
+
+function isTestCharacter(key, character) {
+  const name = String(character.name || key || "").toLowerCase();
+  const account = String(character.account || "").toLowerCase();
+  return name.startsWith("smoke") || account === "smokeaccount";
+}
+
+function savedCharactersList(userId, { includeTests = false, accountName = "" } = {}) {
+  const accountKey = normalizeAccount(accountName);
+  return Object.entries(characterStore)
+    .filter(([key, character]) => (character.userId === userId || (!character.userId && normalizeAccount(character.account) === accountKey)) && (includeTests || !isTestCharacter(key, character)))
+    .map(([key, character]) => ({
+      key,
+      name: character.name,
+      className: character.className,
+      level: character.level || 1,
+      xp: character.xp || 0,
+      gold: character.gold || 0,
+      floor: character.floor || 1,
+      maxHp: character.maxHp || 0,
+      maxMana: character.maxMana || 0,
+      inventoryCount: (character.inventory || []).reduce((sum, item) => sum + Number(item.qty || 1), 0),
+      achievementsCount: (character.achievements || []).length,
+      historyCount: (character.history || []).length,
+      stats: character.stats || baseStats(),
+      proficiencies: character.proficiencies || baseProficiencies(character.className),
+      talentPoints: character.talentPoints || 0,
+      attributes: character.attributes || baseAttributes(),
+      lastHistory: (character.history || []).slice(0, 3),
+      account: character.account || "",
+      isCurrentAccount: true,
+      updatedAt: character.updatedAt || character.createdAt || 0,
+    }))
+    .sort((a, b) => Number(b.isCurrentAccount) - Number(a.isCurrentAccount) || b.level - a.level || b.updatedAt - a.updatedAt);
+}
+
+function deleteSavedCharacter(userId, key, name, className, accountName = "") {
+  const safeKey = String(key || characterKey(userId, name, className || "Guardião"));
+  const character = characterStore[safeKey];
+  if (!character || (character.userId !== userId && normalizeAccount(character.account) !== normalizeAccount(accountName))) return null;
+  delete characterStore[safeKey];
+  database.deleteCharacter(safeKey);
+  for (const [playerId, player] of players.entries()) {
+    if (characterKey(player.userId, player.name, player.className) === safeKey) players.delete(playerId);
+  }
+  return character;
+}
+function createMonster(number) {
+  const floor = ((number - 1) % 4) + 1;
+  const floorPools = {
+    1: ["boar", "wolf"],
+    2: ["wolf", "spider", "bandit"],
+    3: ["spider", "bandit", "wisp"],
+    4: ["bandit", "wisp", "golem"],
+  };
+  const allowed = floorPools[floor] || floorPools[1];
+  const poolIndex = Math.floor((number - 1) / 4) % allowed.length;
+  const archetype = MONSTER_TYPES.find((item) => item.id === allowed[poolIndex]) || MONSTER_TYPES[0];
+  const elite = floor === 4 || number % 8 === 0 || archetype.id === "golem";
+  const floorScale = 1 + (floor - 1) * 0.32;
+  const hp = Math.round(archetype.hp * floorScale * (elite ? 1.55 : 1));
+  const goldMin = archetype.gold?.[0] || 3;
+  const goldMax = archetype.gold?.[1] || goldMin + 4;
+  let x = 260 + Math.random() * (WORLD.width - 520);
+  let y = 220 + Math.random() * (WORLD.height - 440);
+  for (let attempt = 0; attempt < 24 && insideSafeBounds({ x, y }, 110); attempt += 1) {
+    x = 260 + Math.random() * (WORLD.width - 520);
+    y = 220 + Math.random() * (WORLD.height - 440);
+  }
+  return {
+    id: `monster-${number}`,
+    spawnNumber: number,
+    floor,
+    kind: archetype.id,
+    type: elite ? archetype.eliteName : archetype.name,
+    x,
+    y,
+    hp,
+    maxHp: hp,
+    damage: Math.round(archetype.damage * floorScale * (elite ? 1.35 : 1)),
+    xp: Math.round(archetype.xp * floorScale * (elite ? 1.75 : 1)),
+    gold: Math.round((goldMin + Math.random() * (goldMax - goldMin)) * (1 + floor * 0.28) * (elite ? 1.6 : 1)),
+    speed: archetype.speed,
+    lootTable: archetype.loot,
+    dir: Math.random() * Math.PI * 2,
+    nextTurn: Date.now() + Math.random() * 3000,
+    nextAttackAt: 0,
+    elite,
+  };
+}
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+  });
+  res.end(body);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (chunk) => {
+      data += chunk;
+      if (data.length > 1024 * 64) {
+        reject(new Error("Payload muito grande"));
+        req.destroy();
+      }
+    });
+    req.on("end", () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch (error) {
+        reject(error);
+      }
+    });
+  });
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function getClassConfig(className) {
+  return CLASS_CONFIG[className] || CLASS_CONFIG.Guardião;
+}
+
+function createPlayer(body, user) {
+  const className = String(body.className || "Guardião").split(" ").pop();
+  const safeClass = CLASS_CONFIG[className] ? className : "Guardião";
+  const config = getClassConfig(safeClass);
+  const name = String(body.name || "Viajante").slice(0, 18).trim() || "Viajante";
+  const account = displayName(user);
+  const modernKey = characterKey(user.id, name, safeClass);
+  const legacyKey = legacyCharacterKey(name, safeClass);
+  const storageKey = characterStore[modernKey] ? modernKey : characterStore[legacyKey] ? legacyKey : modernKey;
+  const saved = characterStore[storageKey];
+  const id = crypto.randomUUID();
+
+  if (saved) {
+    const savedSpawn = spawnForFloor(saved.floor || 1);
+    const player = {
+      id,
+      storageKey,
+      userId: user.id,
+      account: saved.account || account,
+      name: saved.name || name,
+      className: saved.className || safeClass,
+      x: savedSpawn.x + Math.random() * 80 - 40,
+      y: savedSpawn.y + Math.random() * 80 - 40,
+      hp: Math.min(saved.maxHp || config.maxHp, Math.max(1, saved.hp || saved.maxHp || config.maxHp)),
+      maxHp: saved.maxHp || config.maxHp,
+      mana: Math.min(saved.maxMana || config.maxMana, saved.mana || saved.maxMana || config.maxMana),
+      maxMana: saved.maxMana || config.maxMana,
+      shield: 0,
+      dead: false,
+      level: saved.level || 1,
+      xp: saved.xp || 0,
+      gold: saved.gold || 0,
+      floor: saved.floor || 1,
+      inventory: Array.isArray(saved.inventory) ? saved.inventory : [],
+      equipment: saved.equipment || {},
+      proficiencies: { ...baseProficiencies(saved.className || safeClass), ...(saved.proficiencies || {}) },
+      talentPoints: saved.talentPoints || 0,
+      attributes: playerAttributes(saved),
+      stats: { ...baseStats(), ...(saved.stats || {}) },
+      history: Array.isArray(saved.history) ? saved.history : [],
+      achievements: Array.isArray(saved.achievements) ? saved.achievements : [],
+      quests: baseQuests(saved.quests),
+      createdAt: saved.createdAt || Date.now(),
+      cooldowns: {},
+      status: {},
+      lastSeen: Date.now(),
+      nextBasicAt: 0,
+      direction: "south",
+      movingUntil: 0,
+      rescueAvailableAt: saved.rescueAvailableAt || 0,
+      pvpEnabled: false,
+      pvpLockedUntil: 0,
+      lastChatAt: 0,
+    };
+    addHistory(player, "login", "Retornou à Clareira Lunar.");
+    return player;
+  }
+
+  const player = {
+    id,
+    storageKey,
+    userId: user.id,
+    account,
+    name,
+    className: safeClass,
+    x: WORLD.spawn.x + Math.random() * 80 - 40,
+    y: WORLD.spawn.y + Math.random() * 80 - 40,
+    hp: config.maxHp,
+    maxHp: config.maxHp,
+    mana: config.maxMana,
+    maxMana: config.maxMana,
+    shield: 0,
+    dead: false,
+    level: 1,
+    xp: 0,
+    gold: 0,
+    floor: 1,
+    inventory: [
+      { ...ITEM_POOL[0], uid: crypto.randomUUID(), qty: 2 },
+      { ...ITEM_POOL[1], uid: crypto.randomUUID(), qty: 1 },
+      { ...ITEM_POOL[4], uid: crypto.randomUUID(), qty: 1 },
+    ],
+    equipment: {},
+    proficiencies: baseProficiencies(safeClass),
+    talentPoints: 0,
+    attributes: baseAttributes(),
+    stats: baseStats(),
+    history: [],
+    achievements: [],
+    quests: baseQuests(),
+    createdAt: Date.now(),
+    cooldowns: {},
+    status: {},
+    lastSeen: Date.now(),
+    nextBasicAt: 0,
+    direction: "south",
+    movingUntil: 0,
+    rescueAvailableAt: 0,
+    pvpEnabled: false,
+    pvpLockedUntil: 0,
+    lastChatAt: 0,
+  };
+  addHistory(player, "created", `Criou ${player.name}, ${player.className}.`);
+  unlockAchievement(player, "first-step", "Primeiro Passo", "Entrou em Asteria pela primeira vez.");
+  persistPlayer(player);
+  return player;
+}
+
+function publicPlayer(player) {
+  return {
+    id: player.id,
+    name: player.name,
+    className: player.className,
+    x: player.x,
+    y: player.y,
+    hp: player.hp,
+    maxHp: player.maxHp,
+    mana: player.mana,
+    maxMana: player.maxMana,
+    shield: player.shield,
+    dead: Boolean(player.dead),
+    level: player.level,
+    xp: player.xp,
+    gold: player.gold,
+    floor: player.floor || 1,
+    rescueAvailableAt: player.rescueAvailableAt || 0,
+    inventory: player.inventory,
+    equipment: player.equipment || {},
+    proficiencies: player.proficiencies || baseProficiencies(player.className),
+    talentPoints: player.talentPoints || 0,
+    attributes: playerAttributes(player),
+    pvpEnabled: Boolean(player.pvpEnabled),
+    pvpLockSeconds: Math.max(0, Math.ceil((Number(player.pvpLockedUntil || 0) - Date.now()) / 1000)),
+    direction: player.direction || "south",
+    moving: Date.now() < Number(player.movingUntil || 0),
+    stats: player.stats || baseStats(),
+    history: (player.history || []).slice(0, 12),
+    achievements: player.achievements || [],
+    quests: QUEST_DEFINITIONS.map((quest) => ({ ...quest, ...(baseQuests(player.quests)[quest.id] || {}) })),
+    conditions: playerConditions(player),
+    inSafeArea: isInSafeArea(player),
+    skills: getClassConfig(player.className).skills,
+    cooldowns: player.cooldowns,
+    lastSeen: player.lastSeen,
+  };
+}
+
+function publicPresence(player) {
+  return {
+    id: player.id,
+    name: player.name,
+    className: player.className,
+    x: player.x,
+    y: player.y,
+    hp: player.hp,
+    maxHp: player.maxHp,
+    shield: player.shield,
+    dead: Boolean(player.dead),
+    level: player.level,
+    floor: player.floor || 1,
+    pvpEnabled: Boolean(player.pvpEnabled),
+    direction: player.direction || "south",
+    moving: Date.now() < Number(player.movingUntil || 0),
+    inSafeArea: isInSafeArea(player),
+  };
+}
+
+function isInSafeArea(entity) {
+  return Number(entity?.floor || 1) === 1 && insideSafeBounds(entity);
+}
+
+function insideSafeBounds(entity, padding = 0) {
+  const area = WORLD.safeArea;
+  if (area.shape === "rectangle" || area.width || area.height) {
+    return Math.abs(entity.x - area.x) <= Number(area.width || 0) / 2 + padding
+      && Math.abs(entity.y - area.y) <= Number(area.height || 0) / 2 + padding;
+  }
+  return Math.hypot(entity.x - area.x, entity.y - area.y) <= Number(area.radius || 0) + padding;
+}
+
+function playerConditions(player) {
+  const now = Date.now();
+  const list = [];
+  if (isInSafeArea(player)) list.push({ id: "safe", name: "Área segura", icon: "🕊️", text: "Monstros não atacam aqui." });
+  if (player.shield > 0) list.push({ id: "shield", name: `Escudo ${player.shield}`, icon: "🛡️", text: "Absorve dano recebido." });
+  if (now < (player.status.speedUntil || 0)) list.push({ id: "speed", name: "Passo veloz", icon: "💨", text: "Movimento aumentado." });
+  if (player.hp < player.maxHp * 0.35) list.push({ id: "wounded", name: "Ferido", icon: "🩸", text: "Vida baixa." });
+  return list;
+}
+
+function equippedDamageBonus(player) {
+  return Object.values(player.equipment || {}).reduce((sum, item) => sum + Number(item.damageBonus || 0), 0);
+}
+
+function addChat(name, text, options = {}) {
+  chat.push({
+    id: crypto.randomUUID(),
+    at: Date.now(),
+    name,
+    text: String(text).replace(/\s+/g, " ").trim().slice(0, 180),
+    channel: options.channel || "system",
+    kind: options.kind || (options.channel === "local" ? "player" : "system"),
+  });
+  while (chat.length > 100) chat.shift();
+}
+
+const ATTRIBUTE_CONFIG = {
+  power: { name: "Poder", description: "+2 de dano" },
+  vitality: { name: "Vitalidade", description: "+8 de vida máxima" },
+  focus: { name: "Foco", description: "+6 de mana máxima" },
+  resilience: { name: "Resistência", description: "+1 de redução de dano" },
+};
+
+function allocateAttribute(player, attribute) {
+  const config = ATTRIBUTE_CONFIG[attribute];
+  if (!config || Number(player.talentPoints || 0) <= 0) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: config ? "Sem pontos" : "Atributo inválido" });
+    return false;
+  }
+  player.attributes = playerAttributes(player);
+  player.attributes[attribute] = Math.min(50, Number(player.attributes[attribute] || 0) + 1);
+  player.talentPoints = Math.max(0, Number(player.talentPoints || 0) - 1);
+  if (attribute === "vitality") {
+    player.maxHp += 8;
+    player.hp = Math.min(player.maxHp, player.hp + 8);
+  }
+  if (attribute === "focus") {
+    player.maxMana += 6;
+    player.mana = Math.min(player.maxMana, (player.mana || 0) + 6);
+  }
+  addHistory(player, "attribute", `Investiu 1 ponto em ${config.name}.`, { attribute, level: player.attributes[attribute] });
+  addEffect({ type: "skill", x: player.x, y: player.y, text: `${config.name} +1` });
+  persistPlayer(player);
+  return true;
+}
+
+function canPvp(attacker, target) {
+  return attacker && target
+    && attacker.id !== target.id
+    && !attacker.dead && !target.dead
+    && attacker.pvpEnabled && target.pvpEnabled
+    && Number(attacker.floor || 1) === Number(target.floor || 1)
+    && !isInSafeArea(attacker) && !isInSafeArea(target);
+}
+
+function togglePvp(player) {
+  const now = Date.now();
+  if (player.pvpEnabled && now < Number(player.pvpLockedUntil || 0)) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `PvP bloqueado ${Math.ceil((player.pvpLockedUntil - now) / 1000)}s` });
+    return;
+  }
+  player.pvpEnabled = !player.pvpEnabled;
+  addChat("PvP", `${player.name} ${player.pvpEnabled ? "ativou" : "desativou"} o modo PvP.`, { channel: "system", kind: "pvp" });
+  addEffect({ type: "skill", x: player.x, y: player.y, text: player.pvpEnabled ? (isInSafeArea(player) ? "PvP armado · cidade protegida" : "PvP ativo") : "PvP desligado" });
+}
+
+function pvpBlockReason(attacker, target) {
+  if (isInSafeArea(attacker) || isInSafeArea(target)) return "Zona protegida";
+  if (!attacker.pvpEnabled) return "Ative seu PvP";
+  if (!target.pvpEnabled) return "Alvo sem PvP";
+  return "PvP indisponível";
+}
+
+function addEffect(effect) {
+  effects.push({ id: crypto.randomUUID(), at: Date.now(), ...effect });
+  while (effects.length > 30) effects.shift();
+}
+
+function addItem(player, item) {
+  const stackable = item.kind !== "equipamento";
+  if (stackable) {
+    const existing = player.inventory.find((entry) => entry.id === item.id);
+    if (existing) {
+      existing.qty += 1;
+      return existing;
+    }
+  }
+  if (player.inventory.length >= 24) return null;
+  const entry = { ...item, uid: crypto.randomUUID(), qty: 1 };
+  player.inventory.push(entry);
+  return entry;
+}
+
+function findItemTemplate(id) {
+  return ITEM_POOL.find((item) => item.id === id) || ITEM_POOL[0];
+}
+
+function rollLoot(player, monster) {
+  const table = Array.isArray(monster.lootTable) && monster.lootTable.length ? monster.lootTable : ["moon-herb", "mana-dew", "rune-shard"];
+  const roll = Math.random();
+  let itemId = table[Math.floor(Math.random() * table.length)];
+  if (monster.elite && roll > 0.72) itemId = monster.kind === "golem" ? "golem-core" : monster.kind === "wisp" ? "wisp-orb" : "royal-gold-cache";
+  else if (roll > 0.94) itemId = ["copper-ring", "bandit-dagger", "wisp-orb", "leather-armor"][Math.floor(Math.random() * 4)];
+  else if (roll > 0.84) itemId = ["wooden-shield", "oak-bow", "apprentice-staff", "small-gold-pouch"][Math.floor(Math.random() * 4)];
+  const item = findItemTemplate(itemId);
+  const found = addItem(player, item);
+  player.stats = { ...baseStats(), ...(player.stats || {}) };
+  if (!found) {
+    const compensation = item.rarity === "épico" ? 45 : item.rarity === "raro" ? 24 : item.rarity === "incomum" ? 12 : 6;
+    player.gold += compensation;
+    player.stats.goldEarned += compensation;
+    addHistory(player, "inventory-full", `Mochila cheia: ${item.name} foi convertido em ${compensation} ouro.`, { itemId: item.id, monster: monster.type });
+    addChat("Inventário", `${player.name} estava com a mochila cheia; ${item.name} virou ${compensation} ouro.`);
+    return { ...item, convertedGold: compensation };
+  }
+  player.stats.itemsFound += 1;
+  addHistory(player, "loot", `Encontrou ${item.icon} ${item.name}.`, { itemId: item.id, rarity: item.rarity, monster: monster.type });
+  if (item.rarity === "raro" || item.rarity === "épico") unlockAchievement(player, "rare-find", "Achado Raro", "Encontrou um item raro.");
+  addChat("Loot", `${player.name} encontrou ${item.icon} ${item.name} em ${monster.type}.`);
+  return found;
+}
+
+function processLevelUps(player) {
+  while (player.xp >= player.level * 40) {
+    player.xp -= player.level * 40;
+    player.level += 1;
+    player.stats.levelUps += 1;
+    player.talentPoints = Number(player.talentPoints || 0) + 1;
+    player.maxHp += 10;
+    player.maxMana += player.className === "Arcanista" || player.className === "Clérigo" ? 8 : 3;
+    player.hp = player.maxHp;
+    player.mana = player.maxMana;
+    addHistory(player, "level", `Alcançou o nível ${player.level}.`, { level: player.level });
+    if (player.level >= 2) unlockAchievement(player, "level-2", "Aprendiz de Asteria", "Alcançou o nível 2.");
+    if (player.level >= 5) unlockAchievement(player, "level-5", "Veterano Lunar", "Alcançou o nível 5.");
+    addChat("Sistema", `${player.name} alcançou o nível ${player.level}!`);
+  }
+}
+
+function updateQuestProgress(player, monster) {
+  player.quests = baseQuests(player.quests);
+  for (const quest of QUEST_DEFINITIONS) {
+    const progress = player.quests[quest.id];
+    if (progress.claimed || quest.floor !== Number(monster.floor || 1) || !quest.kinds.includes(monster.kind)) continue;
+    const wasCompleted = progress.completed;
+    progress.progress = Math.min(quest.target, progress.progress + 1);
+    progress.completed = progress.progress >= quest.target;
+    if (progress.completed && !wasCompleted) {
+      addHistory(player, "quest", `Quest concluída: ${quest.title}. Abra o Diário de Quests para resgatar.`);
+      addChat("Quest", `${player.name} concluiu ${quest.title}.`);
+    }
+  }
+}
+
+function claimQuest(player, questId) {
+  const quest = QUEST_DEFINITIONS.find((item) => item.id === questId);
+  player.quests = baseQuests(player.quests);
+  const progress = quest && player.quests[quest.id];
+  if (!quest || !progress?.completed || progress.claimed) return;
+  progress.claimed = true;
+  player.xp += quest.reward.xp;
+  player.gold += quest.reward.gold;
+  player.stats = { ...baseStats(), ...(player.stats || {}) };
+  player.stats.xpEarned += quest.reward.xp;
+  player.stats.goldEarned += quest.reward.gold;
+  let convertedRewards = 0;
+  for (let count = 0; count < Number(quest.reward.qty || 1); count += 1) {
+    if (!addItem(player, findItemTemplate(quest.reward.itemId))) convertedRewards += 15;
+  }
+  if (convertedRewards) {
+    player.gold += convertedRewards;
+    player.stats.goldEarned += convertedRewards;
+  }
+  processLevelUps(player);
+  addHistory(player, "quest-reward", `Recebeu ${quest.reward.xp} XP e ${quest.reward.gold} ouro por ${quest.title}.`);
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `Quest: +${quest.reward.xp} XP · +${quest.reward.gold} ouro` });
+  persistPlayer(player);
+}
+
+function awardKill(player, monster) {
+  player.stats = { ...baseStats(), ...(player.stats || {}) };
+  player.stats.kills += 1;
+  if (monster.elite) player.stats.eliteKills += 1;
+  const floorBonus = 1 + (Number(monster.floor || 1) - 1) * 0.1;
+  const xpEarned = Math.round(monster.xp * floorBonus);
+  player.stats.xpEarned += xpEarned;
+  const goldEarned = Math.max(1, Math.round((Number(monster.gold || 1) + Math.floor(Math.random() * (monster.elite ? 12 : 7))) * floorBonus));
+  player.stats.goldEarned += goldEarned;
+  player.xp += xpEarned;
+  player.gold += goldEarned;
+  addHistory(player, "kill", `Derrotou ${monster.type} e ganhou ${xpEarned} XP e ${goldEarned} ouro.`, { monsterId: monster.id, elite: monster.elite });
+  if (player.stats.kills >= 1) unlockAchievement(player, "first-kill", "Primeira Caçada", "Derrotou o primeiro monstro.");
+  if (player.stats.kills >= 10) unlockAchievement(player, "ten-kills", "Caçador da Clareira", "Derrotou 10 monstros.");
+  if (player.stats.eliteKills >= 1) unlockAchievement(player, "elite-kill", "Queda do Elite", "Derrotou uma criatura elite.");
+  const found = rollLoot(player, monster);
+  updateQuestProgress(player, monster);
+  addEffect({ type: "loot", x: monster.x, y: monster.y, text: `${found.name}${found.convertedGold ? ` virou +${found.convertedGold} ouro` : ""} · +${xpEarned} XP · +${goldEarned} ouro`, itemId: found.id, rarity: found.rarity });
+  processLevelUps(player);
+  persistPlayer(player);
+}
+
+function damageMonster(player, monster, amount, label) {
+  if (!monster || monster.hp <= 0) return false;
+  monster.hp = Math.max(0, monster.hp - amount);
+  addEffect({ type: "hit", x: monster.x, y: monster.y, text: `-${amount}`, label });
+  if (monster.hp === 0) {
+    awardKill(player, monster);
+    setTimeout(() => {
+      const fresh = createMonster(Number(monster.spawnNumber || monster.id.split("-").pop()));
+      Object.assign(monster, fresh);
+    }, 4200);
+  }
+  return true;
+}
+
+function nearestMonster(player, range) {
+  return monsters
+    .filter((monster) => monster.hp > 0 && (monster.floor || 1) === (player.floor || 1))
+    .map((monster) => ({ monster, dist: Math.hypot(monster.x - player.x, monster.y - player.y) }))
+    .filter((entry) => entry.dist <= range)
+    .sort((a, b) => a.dist - b.dist)[0]?.monster;
+}
+
+function basicAttack(player, attackId) {
+  const now = Date.now();
+  if (now < player.nextBasicAt) return;
+  const config = getClassConfig(player.className);
+  const pvpTarget = attackId ? players.get(attackId) : null;
+  if (pvpTarget) {
+    const range = player.className === "Patrulheiro" || player.className === "Arcanista" ? 155 : 92;
+    if (!canPvp(player, pvpTarget)) {
+      addEffect({ type: "hit", x: player.x, y: player.y, text: pvpBlockReason(player, pvpTarget) });
+      return;
+    }
+    if (Math.hypot(pvpTarget.x - player.x, pvpTarget.y - player.y) > range) return;
+    player.nextBasicAt = now + 650;
+    player.pvpLockedUntil = now + 10000;
+    pvpTarget.pvpLockedUntil = now + 10000;
+    const proficiency = classAttackProficiency(player);
+    const proficiencyBonus = Math.floor(Number(player.proficiencies?.[proficiency]?.level || 1) / 5);
+    const powerBonus = Number(playerAttributes(player).power || 0) * 2;
+    damagePlayer(pvpTarget, Math.max(1, Math.floor((config.damage + equippedDamageBonus(player) + Math.floor(player.level / 2) + proficiencyBonus + powerBonus) * 0.72)), player);
+    gainProficiency(player, proficiency, 1);
+    return;
+  }
+  const target = attackId ? monsters.find((item) => item.id === attackId && item.hp > 0 && (item.floor || 1) === (player.floor || 1)) : nearestMonster(player, player.className === "Patrulheiro" ? 150 : 92);
+  if (!target) return;
+  const range = player.className === "Patrulheiro" || player.className === "Arcanista" ? 155 : 92;
+  if (Math.hypot(target.x - player.x, target.y - player.y) > range) return;
+  player.nextBasicAt = now + 520;
+  const proficiency = classAttackProficiency(player);
+  const proficiencyBonus = Math.floor(Number(player.proficiencies?.[proficiency]?.level || 1) / 5);
+  const powerBonus = Number(playerAttributes(player).power || 0) * 2;
+  damageMonster(player, target, config.damage + equippedDamageBonus(player) + Math.floor(player.level / 2) + proficiencyBonus + powerBonus, "Ataque");
+  gainProficiency(player, proficiency, 2);
+}
+
+function useSkill(player, skillId, targetId = "", targetX = null, targetY = null) {
+  const now = Date.now();
+  const skill = getClassConfig(player.className).skills.find((item) => item.id === skillId || item.key === String(skillId));
+  if (!skill) return;
+  if ((player.cooldowns[skill.id] || 0) > now) return;
+  if (skill.type === "single") {
+    const requestedPlayer = targetId ? players.get(targetId) : null;
+    const validPlayer = requestedPlayer && canPvp(player, requestedPlayer) && Math.hypot(requestedPlayer.x - player.x, requestedPlayer.y - player.y) <= skill.range;
+    if (requestedPlayer && !validPlayer) {
+      addEffect({ type: "hit", x: player.x, y: player.y, text: pvpBlockReason(player, requestedPlayer) });
+      return;
+    }
+    const requestedMonster = targetId ? monsters.find((monster) => monster.id === targetId && monster.hp > 0 && Number(monster.floor || 1) === Number(player.floor || 1)) : null;
+    const validMonster = requestedMonster && Math.hypot(requestedMonster.x - player.x, requestedMonster.y - player.y) <= skill.range;
+    if (!validPlayer && !validMonster && !nearestMonster(player, skill.range)) {
+      addEffect({ type: "hit", x: player.x, y: player.y, text: "Sem alvo" });
+      return;
+    }
+  }
+  if ((player.mana || 0) < (skill.mana || 0)) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Sem mana" });
+    return;
+  }
+  player.mana = Math.max(0, (player.mana || 0) - (skill.mana || 0));
+  player.cooldowns[skill.id] = now + skill.cooldown;
+  const proficiency = classAttackProficiency(player);
+  gainProficiency(player, proficiency, skill.mana > 0 ? 3 : 2);
+  const progressionBonus = Math.floor(Number(player.proficiencies?.[proficiency]?.level || 1) / 4) + Number(playerAttributes(player).power || 0) * 2;
+
+  if (skill.type === "self") {
+    if (skill.heal) player.hp = Math.min(player.maxHp, player.hp + skill.heal);
+    if (skill.shield) player.shield = Math.min(50, player.shield + skill.shield);
+    if (skill.speedBurst) player.status.speedUntil = now + skill.speedBurst;
+    addEffect({ type: "skill", x: player.x, y: player.y, text: skill.name });
+    return;
+  }
+
+  if (skill.type === "area") {
+    let hits = 0;
+    const requestedPoint = Number.isFinite(Number(targetX)) && Number.isFinite(Number(targetY))
+      && Math.hypot(Number(targetX) - player.x, Number(targetY) - player.y) <= skill.range;
+    const center = requestedPoint ? { x: Number(targetX), y: Number(targetY) } : player;
+    const areaRadius = Math.min(105, Math.max(70, skill.range * 0.7));
+    for (const monster of monsters) {
+      if (monster.hp > 0 && (monster.floor || 1) === (player.floor || 1) && Math.hypot(monster.x - center.x, monster.y - center.y) <= areaRadius) {
+        damageMonster(player, monster, skill.damage + equippedDamageBonus(player) + Math.floor(player.level / 2) + progressionBonus, skill.name);
+        hits += 1;
+      }
+    }
+    for (const target of players.values()) {
+      if (canPvp(player, target) && Math.hypot(target.x - center.x, target.y - center.y) <= areaRadius) {
+        player.pvpLockedUntil = now + 10000;
+        target.pvpLockedUntil = now + 10000;
+        damagePlayer(target, Math.max(1, Math.floor((skill.damage + equippedDamageBonus(player) + progressionBonus) * 0.65)), player);
+        hits += 1;
+      }
+    }
+    if (skill.heal && hits) player.hp = Math.min(player.maxHp, player.hp + skill.heal);
+    addEffect({ type: "area", x: center.x, y: center.y, radius: areaRadius, text: skill.name });
+    return;
+  }
+
+  const pvpTarget = targetId ? players.get(targetId) : null;
+  if (pvpTarget && canPvp(player, pvpTarget) && Math.hypot(pvpTarget.x - player.x, pvpTarget.y - player.y) <= skill.range) {
+    player.pvpLockedUntil = now + 10000;
+    pvpTarget.pvpLockedUntil = now + 10000;
+    damagePlayer(pvpTarget, Math.max(1, Math.floor((skill.damage + equippedDamageBonus(player) + progressionBonus) * 0.68)), player);
+    addEffect({ type: "bolt", x: player.x, y: player.y, tx: pvpTarget.x, ty: pvpTarget.y, text: skill.name });
+    return;
+  }
+  const requestedMonster = targetId ? monsters.find((monster) => monster.id === targetId && monster.hp > 0 && Number(monster.floor || 1) === Number(player.floor || 1)) : null;
+  const target = requestedMonster && Math.hypot(requestedMonster.x - player.x, requestedMonster.y - player.y) <= skill.range
+    ? requestedMonster
+    : nearestMonster(player, skill.range);
+  if (target) {
+    damageMonster(player, target, skill.damage + equippedDamageBonus(player) + Math.floor(player.level / 2) + progressionBonus, skill.name);
+    addEffect({ type: "bolt", x: player.x, y: player.y, tx: target.x, ty: target.y, text: skill.name });
+  }
+}
+
+function movePlayer(player, dx, dy) {
+  dx = clamp(Number(dx || 0), -1, 1);
+  dy = clamp(Number(dy || 0), -1, 1);
+  const length = Math.hypot(dx, dy) || 1;
+  if (!dx && !dy) return;
+  if (player.dead) return;
+  const speed = Date.now() < (player.status.speedUntil || 0) ? 28 : 18;
+  const nextX = clamp(player.x + (dx / length) * speed, 40, WORLD.width - 40);
+  const nextY = clamp(player.y + (dy / length) * speed, 40, WORLD.height - 40);
+  if (!collidesWithCitadelWall(nextX, player.y, player.floor)) player.x = nextX;
+  if (!collidesWithCitadelWall(player.x, nextY, player.floor)) player.y = nextY;
+  player.direction = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "west" : "east") : (dy < 0 ? "north" : "south");
+  player.movingUntil = Date.now() + 180;
+  player.lastSeen = Date.now();
+}
+
+function citadelWallRects(floor = 1) {
+  const settlement = floorConfig(floor).settlement;
+  const city = Number(floor) === 1 ? WORLD.citadel : {
+    ...settlement,
+    wallThickness: 28,
+    gate: { side: "south", x: settlement.x, width: 150 },
+  };
+  const left = city.x - city.width / 2;
+  const right = city.x + city.width / 2;
+  const top = city.y - city.height / 2;
+  const bottom = city.y + city.height / 2;
+  const thickness = city.wallThickness;
+  const gateLeft = city.gate.x - city.gate.width / 2;
+  const gateRight = city.gate.x + city.gate.width / 2;
+  return [
+    { x: left, y: top, width: city.width, height: thickness },
+    { x: left, y: top, width: thickness, height: city.height },
+    { x: right - thickness, y: top, width: thickness, height: city.height },
+    { x: left, y: bottom - thickness, width: gateLeft - left, height: thickness },
+    { x: gateRight, y: bottom - thickness, width: right - gateRight, height: thickness },
+  ];
+}
+
+function collidesWithCitadelWall(x, y, floor = 1, radius = 14) {
+  return citadelWallRects(floor).some((wall) => x + radius > wall.x
+    && x - radius < wall.x + wall.width
+    && y + radius > wall.y
+    && y - radius < wall.y + wall.height);
+}
+
+function consumeInventoryItem(player, item) {
+  if (!item) return;
+  item.qty = Number(item.qty || 1) - 1;
+  if (item.qty <= 0) player.inventory = player.inventory.filter((entry) => entry.uid !== item.uid);
+}
+
+function useItem(player, itemUid) {
+  if (!player) return;
+  const item = player.inventory.find((entry) => entry.uid === itemUid || entry.id === itemUid);
+  if (!item) return;
+
+  if (item.kind === "equipamento" && item.equipSlot) {
+    player.equipment = player.equipment || {};
+    const previous = player.equipment[item.equipSlot];
+    const equipped = { ...item, qty: 1 };
+    consumeInventoryItem(player, item);
+    if (previous) addItem(player, { ...previous, uid: crypto.randomUUID(), qty: 1 });
+    player.equipment[item.equipSlot] = equipped;
+    if (equipped.maxHpBonus) {
+      player.maxHp += Number(equipped.maxHpBonus || 0) - Number(previous?.maxHpBonus || 0);
+      player.hp = Math.min(player.maxHp, player.hp + Number(equipped.maxHpBonus || 0));
+    }
+    if (equipped.manaBonus) {
+      player.maxMana += Number(equipped.manaBonus || 0) - Number(previous?.manaBonus || 0);
+      player.mana = Math.min(player.maxMana, player.mana + Number(equipped.manaBonus || 0));
+    }
+    if (equipped.shieldBonus) player.shield = Math.min(80, (player.shield || 0) + Number(equipped.shieldBonus || 0));
+    addHistory(player, "equip", `Equipou ${equipped.icon} ${equipped.name}.`, { itemId: equipped.id, slot: equipped.equipSlot });
+    persistPlayer(player);
+    addChat("Equipamento", `${player.name} equipou ${equipped.icon} ${equipped.name}.`);
+    addEffect({ type: "skill", x: player.x, y: player.y, text: equipped.bonus || "Equipado" });
+    return;
+  }
+
+  if (!item.usable) {
+    addChat("Inventário", `${item.name} ainda não pode ser usado.`);
+    return;
+  }
+
+  if (item.heal) player.hp = Math.min(player.maxHp, player.hp + item.heal);
+  if (item.manaHeal) player.mana = Math.min(player.maxMana, (player.mana || 0) + item.manaHeal);
+  if (item.shield) player.shield = Math.min(80, player.shield + item.shield);
+  if (item.goldValue) {
+    player.gold += Number(item.goldValue || 0);
+    player.stats = { ...baseStats(), ...(player.stats || {}) };
+    player.stats.goldEarned += Number(item.goldValue || 0);
+  }
+  player.stats = { ...baseStats(), ...(player.stats || {}) };
+  player.stats.itemsUsed += 1;
+  consumeInventoryItem(player, item);
+  addHistory(player, "item", `Usou ${item.icon} ${item.name}.`, { itemId: item.id });
+  persistPlayer(player);
+  addChat("Inventário", `${player.name} usou ${item.icon} ${item.name}.`);
+  addEffect({ type: "skill", x: player.x, y: player.y, text: item.goldValue ? `+${item.goldValue} ouro` : item.heal ? `+${item.heal} vida` : item.manaHeal ? `+${item.manaHeal} mana` : `+${item.shield} escudo` });
+}
+
+function changeFloor(player, floor) {
+  if (!player) return;
+  const nextFloor = clamp(Math.round(Number(floor || 1)), 1, 4);
+  if ((player.floor || 1) === nextFloor) return;
+  player.floor = nextFloor;
+  const spawn = spawnForFloor(nextFloor);
+  player.x = spawn.x + Math.random() * 70 - 35;
+  player.y = spawn.y + Math.random() * 70 - 35;
+  player.shield = Math.max(0, Math.floor((player.shield || 0) * 0.5));
+  addHistory(player, "floor", `Entrou no andar ${nextFloor}.`, { floor: nextFloor });
+  addChat("Sistema", `${player.name} entrou no andar ${nextFloor}.`);
+  addEffect({ type: "skill", x: player.x, y: player.y, text: `Andar ${nextFloor}` });
+  persistPlayer(player);
+}
+
+function rescuePlayer(player) {
+  if (!player) return;
+  const now = Date.now();
+  if (player.dead) {
+    respawnPlayer(player);
+    return;
+  }
+  const nextAt = Number(player.rescueAvailableAt || 0);
+  if (nextAt > now) {
+    const seconds = Math.ceil((nextAt - now) / 1000);
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `${seconds}s` });
+    return;
+  }
+  player.floor = 1;
+  const spawn = spawnForFloor(player.floor || 1);
+  player.x = spawn.x;
+  player.y = spawn.y;
+  player.hp = Math.max(1, Math.min(player.maxHp, Math.floor(player.maxHp * 0.7)));
+  player.mana = Math.max(1, Math.min(player.maxMana, Math.floor(player.maxMana * 0.45)));
+  player.shield = 0;
+  player.rescueAvailableAt = now + 45000;
+  addHistory(player, "rescue", "Usou resgate para voltar ao C?rculo Lunar.");
+  addEffect({ type: "skill", x: player.x, y: player.y, text: "Resgate" });
+  addChat("Sistema", `${player.name} foi resgatado para o C?rculo Lunar.`);
+  persistPlayer(player);
+}
+function handleCommand(player, body) {
+  if (!player) return;
+  player.lastSeen = Date.now();
+  if (body.type === "respawn") {
+    respawnPlayer(player);
+    return;
+  }
+  if (body.type === "rescue") {
+    rescuePlayer(player);
+    return;
+  }
+  if (body.type === "allocateAttribute") {
+    allocateAttribute(player, String(body.attribute || ""));
+    return;
+  }
+  if (body.type === "togglePvp") {
+    togglePvp(player);
+    return;
+  }
+  if (body.type === "claimQuest") {
+    claimQuest(player, String(body.questId || ""));
+    return;
+  }
+  if (body.type === "input") movePlayer(player, body.dx, body.dy);
+  if (body.type === "floor") changeFloor(player, body.floor);
+  if (player.dead && !["chat", "floor"].includes(body.type)) return;
+  if (body.type === "attack") basicAttack(player, body.attackId);
+  if (body.type === "skill") useSkill(player, body.skillId, body.targetId, body.targetX, body.targetY);
+  if (body.type === "useItem") useItem(player, body.itemUid);
+  if (body.type === "chat") {
+    const now = Date.now();
+    const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    if (!text || now - Number(player.lastChatAt || 0) < 800) return;
+    player.lastChatAt = now;
+    if (text.toLowerCase() === "/pvp") {
+      togglePvp(player);
+      return;
+    }
+    addChat(player.name, text, { channel: "local", kind: "player" });
+  }
+}
+
+function respawnPlayer(player) {
+  player.dead = false;
+  player.hp = Math.max(1, Math.floor(player.maxHp * 0.65));
+  player.mana = Math.max(1, Math.floor(player.maxMana * 0.5));
+  player.shield = 0;
+  player.x = WORLD.spawn.x;
+  player.y = WORLD.spawn.y;
+  addHistory(player, "respawn", "Ressurgiu no Círculo Lunar.");
+  addEffect({ type: "skill", x: player.x, y: player.y, text: "Ressurgiu" });
+  addChat("Sistema", `${player.name} ressurgiu no Círculo Lunar.`);
+  persistPlayer(player);
+}
+
+function damagePlayer(player, amount, attacker = null) {
+  if (isInSafeArea(player)) return;
+  const config = getClassConfig(player.className);
+  const defenseLevel = Number(player.proficiencies?.defense?.level || 1);
+  const resilience = Number(playerAttributes(player).resilience || 0);
+  let remaining = Math.max(1, amount - config.armor - Math.floor(defenseLevel / 12) - resilience);
+  gainProficiency(player, "defense", 1);
+  if (player.shield > 0) {
+    const blocked = Math.min(player.shield, remaining);
+    player.shield -= blocked;
+    remaining -= blocked;
+  }
+  if (remaining > 0) player.hp = Math.max(0, player.hp - remaining);
+  addEffect({ type: "hit", x: player.x, y: player.y, text: `-${remaining}` });
+  if (player.hp <= 0) {
+    addChat("Sistema", attacker ? `${attacker.name} derrotou ${player.name} em combate PvP.` : `${player.name} caiu e foi levado de volta ao círculo lunar.`, { channel: "system", kind: attacker ? "pvp" : "system" });
+    player.stats = { ...baseStats(), ...(player.stats || {}) };
+    player.stats.deaths += 1;
+    player.dead = true;
+    player.hp = 0;
+    player.shield = 0;
+    addHistory(player, attacker ? "pvp-defeat" : "death", attacker ? `Foi derrotado por ${attacker.name} em PvP.` : "Caiu em combate e aguarda ressurgimento.");
+    if (attacker) addHistory(attacker, "pvp-victory", `Derrotou ${player.name} em PvP.`, { target: player.name });
+    unlockAchievement(player, "first-death", "Quase uma Lenda", "Caiu pela primeira vez e viveu para contar.");
+    persistPlayer(player);
+  }
+}
+
+function tickWorld() {
+  const now = Date.now();
+  for (let index = effects.length - 1; index >= 0; index -= 1) {
+    const lifetime = effects[index].type === "loot" ? 2200 : 1300;
+    if (now - effects[index].at > lifetime) effects.splice(index, 1);
+  }
+
+  for (const monster of monsters) {
+    if (monster.hp <= 0) continue;
+    const nearest = Array.from(players.values())
+      .filter((player) => !player.dead && !isInSafeArea(player) && (player.floor || 1) === (monster.floor || 1))
+      .map((player) => ({ player, dist: Math.hypot(player.x - monster.x, player.y - monster.y) }))
+      .sort((a, b) => a.dist - b.dist)[0];
+
+    if (nearest && nearest.dist < 260) {
+      monster.dir = Math.atan2(nearest.player.y - monster.y, nearest.player.x - monster.x);
+      if (nearest.dist < 38 && now > monster.nextAttackAt) {
+        monster.nextAttackAt = now + 1050;
+        damagePlayer(nearest.player, monster.damage);
+        addEffect({ type: "hit", x: nearest.player.x, y: nearest.player.y, text: `-${monster.damage}`, label: monster.type });
+      }
+    } else if (now > monster.nextTurn) {
+      monster.dir = Math.random() * Math.PI * 2;
+      monster.nextTurn = now + 1000 + Math.random() * 3500;
+    }
+
+    const speed = nearest && nearest.dist < 260 ? 1.75 : 1.05;
+    monster.x = clamp(monster.x + Math.cos(monster.dir) * speed, 120, WORLD.width - 120);
+    monster.y = clamp(monster.y + Math.sin(monster.dir) * speed, 120, WORLD.height - 120);
+    if (insideSafeBounds(monster, 85)) {
+      const area = WORLD.safeArea;
+      const left = area.x - area.width / 2 - 85;
+      const right = area.x + area.width / 2 + 85;
+      const top = area.y - area.height / 2 - 85;
+      const bottom = area.y + area.height / 2 + 85;
+      const exits = [
+        { distance: Math.abs(monster.x - left), x: left, y: monster.y, dir: Math.PI },
+        { distance: Math.abs(monster.x - right), x: right, y: monster.y, dir: 0 },
+        { distance: Math.abs(monster.y - top), x: monster.x, y: top, dir: -Math.PI / 2 },
+        { distance: Math.abs(monster.y - bottom), x: monster.x, y: bottom, dir: Math.PI / 2 },
+      ].sort((a, b) => a.distance - b.distance);
+      monster.x = exits[0].x;
+      monster.y = exits[0].y;
+      monster.dir = exits[0].dir;
+      monster.nextTurn = now + 1200;
+    }
+  }
+
+  for (const [id, player] of players) {
+    if (!player.dead && isInSafeArea(player) && player.hp < player.maxHp && now % 1000 < 90) player.hp = Math.min(player.maxHp, player.hp + 1);
+    if (!player.dead && player.mana < player.maxMana && now % 700 < 90) player.mana = Math.min(player.maxMana, player.mana + 1);
+    const connected = Array.from(sockets).some((socket) => !socket.destroyed && socket.playerId === id);
+    if (!connected && now - player.lastSeen > 45000) {
+      players.delete(id);
+      addChat("Sistema", `${player.name} deixou a clareira.`);
+    }
+  }
+}
+
+function statePayload(viewerId = "", viewerUserId = "") {
+  return {
+    type: "state",
+    now: Date.now(),
+    world: WORLD,
+    players: Array.from(players.values()).map((player) => player.id === viewerId || (viewerUserId && player.userId === viewerUserId) ? publicPlayer(player) : publicPresence(player)),
+    npcs,
+    monsters,
+    chat,
+    effects,
+  };
+}
+
+function broadcastState() {
+  const now = Date.now();
+  for (const socket of sockets) {
+    if (socket.destroyed) continue;
+    const player = players.get(socket.playerId);
+    if (player) player.lastSeen = now;
+  }
+  for (const socket of sockets) {
+    if (!socket.destroyed) sendWs(socket, JSON.stringify(statePayload(socket.playerId, socket.userId)));
+  }
+}
+
+setInterval(tickWorld, 80);
+setInterval(broadcastState, 90);
+
+function contentType(filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  return {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+  }[ext] || "application/octet-stream";
+}
+
+function serveStatic(req, res) {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const requested = url.pathname === "/" ? "index.html" : decodeURIComponent(url.pathname).replace(/^\/+/, "");
+  const filePath = path.join(PUBLIC_DIR, path.normalize(requested));
+
+  if (!filePath.startsWith(PUBLIC_DIR)) {
+    res.writeHead(403);
+    res.end("Forbidden");
+    return;
+  }
+
+  fs.readFile(filePath, (error, data) => {
+    if (error) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": contentType(filePath),
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "DENY",
+      "Referrer-Policy": "no-referrer",
+      "Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ws: wss:; font-src 'self'; frame-ancestors 'none'",
+    });
+    res.end(data);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  try {
+    if (req.method === "GET" && url.pathname === "/api/auth-config") {
+      return sendJson(res, 200, { mode: "local", url: SUPABASE_URL, publishableKey: SUPABASE_PUBLISHABLE_KEY });
+    }
+
+    if (req.method === "POST" && url.pathname === "/api/account") {
+      const body = await readBody(req);
+      return sendJson(res, 200, authenticateLocalAccount(body.username || body.account, body.password, body.create === true));
+    }
+
+    if (url.pathname.startsWith("/api/")) {
+      const user = await verifyAccessToken(bearerToken(req));
+
+      if (req.method === "GET" && url.pathname === "/api/me") {
+        return sendJson(res, 200, { user: { id: user.id, email: user.email, username: displayName(user) } });
+      }
+      if (req.method === "GET" && url.pathname === "/api/database-summary") {
+        const characters = savedCharactersList(user.id, { includeTests: true, accountName: displayName(user) })
+          .map((character) => ({
+            name: character.name,
+            className: character.className,
+            level: character.level,
+            gold: character.gold,
+            floor: character.floor,
+            achievementsCount: character.achievementsCount,
+            historyCount: character.historyCount,
+            inventoryCount: character.inventoryCount,
+            updatedAt: character.updatedAt,
+          }));
+        return sendJson(res, 200, { ok: true, database: database.health(), account: displayName(user), characters });
+      }
+      if (req.method === "GET" && url.pathname === "/api/characters") {
+        return sendJson(res, 200, { characters: savedCharactersList(user.id, { includeTests: url.searchParams.get("includeTests") === "1", accountName: displayName(user) }) });
+      }
+      if (req.method === "POST" && url.pathname === "/api/delete-character") {
+        const body = await readBody(req);
+        const deleted = deleteSavedCharacter(user.id, body.key, body.name, body.className, displayName(user));
+        if (!deleted) return sendJson(res, 404, { ok: false, error: "Personagem não encontrado" });
+        addChat("Sistema", `${deleted.name} foi removido da lista de personagens.`);
+        return sendJson(res, 200, { ok: true, deleted: { name: deleted.name, className: deleted.className } });
+      }
+      if (req.method === "POST" && url.pathname === "/api/join") {
+        const body = await readBody(req);
+        const player = createPlayer(body, user);
+        for (const [existingId, existing] of players) {
+          if (existing.userId === user.id && existing.name === player.name && existing.className === player.className) players.delete(existingId);
+        }
+        players.set(player.id, player);
+        addChat("Sistema", `${player.name} entrou no mundo como ${player.className}.`);
+        return sendJson(res, 200, { player: publicPlayer(player), world: WORLD, skills: getClassConfig(player.className).skills });
+      }
+      if (req.method === "POST" && url.pathname === "/api/input") {
+        const body = await readBody(req);
+        const player = ownedPlayer(body.id, user.id);
+        handleCommand(player, { ...body, type: body.type || "input" });
+        return sendJson(res, 200, { ok: true, player: publicPlayer(player) });
+      }
+      if (req.method === "POST" && url.pathname === "/api/chat") {
+        const body = await readBody(req);
+        const player = ownedPlayer(body.id, user.id);
+        handleCommand(player, { type: "chat", text: body.text });
+        return sendJson(res, 200, { ok: true });
+      }
+      if (req.method === "POST" && url.pathname === "/api/use-item") {
+        const body = await readBody(req);
+        const player = ownedPlayer(body.id, user.id);
+        useItem(player, body.itemUid);
+        return sendJson(res, 200, { ok: true, player: publicPlayer(player) });
+      }
+      if (req.method === "POST" && url.pathname === "/api/respawn") {
+        const body = await readBody(req);
+        const player = ownedPlayer(body.id, user.id);
+        respawnPlayer(player);
+        return sendJson(res, 200, { ok: true, player: publicPlayer(player) });
+      }
+      if (req.method === "GET" && url.pathname === "/api/state") {
+        return sendJson(res, 200, statePayload("", user.id));
+      }
+      return sendJson(res, 404, { error: "Rota de API não encontrada." });
+    }
+
+    return serveStatic(req, res);
+  } catch (error) {
+    return sendJson(res, error.statusCode || 500, { error: error.message });
+  }
+});
+
+function webSocketToken(req) {
+  const protocols = String(req.headers["sec-websocket-protocol"] || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return protocols.find((value) => value !== "asteria") || "";
+}
+
+async function acceptWebSocket(req, socket) {
+  let user;
+  try {
+    user = await verifyAccessToken(webSocketToken(req));
+  } catch (_) {
+    socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+    socket.destroy();
+    return;
+  }
+
+  const key = req.headers["sec-websocket-key"];
+  if (!key) return socket.destroy();
+  const accept = crypto
+    .createHash("sha1")
+    .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+    .digest("base64");
+
+  socket.write([
+    "HTTP/1.1 101 Switching Protocols",
+    "Upgrade: websocket",
+    "Connection: Upgrade",
+    `Sec-WebSocket-Accept: ${accept}`,
+    "Sec-WebSocket-Protocol: asteria",
+    "",
+    "",
+  ].join("\r\n"));
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  socket.playerId = url.searchParams.get("id");
+  socket.userId = user.id;
+  const player = players.get(socket.playerId);
+  if (!player || player.userId !== user.id) return socket.destroy();
+  sockets.add(socket);
+  socket.frameBuffer = Buffer.alloc(0);
+  sendWs(socket, JSON.stringify(statePayload(socket.playerId, socket.userId)));
+
+  socket.on("data", (buffer) => {
+    const parsed = parseWsFrames(Buffer.concat([socket.frameBuffer, buffer]));
+    socket.frameBuffer = parsed.remainder;
+    for (const message of parsed.messages) {
+      try {
+        const body = JSON.parse(message);
+        const currentPlayer = ownedPlayer(socket.playerId || body.id, socket.userId);
+        handleCommand(currentPlayer, body);
+      } catch (_) {
+        // ignora frames inválidos ou comandos sem autorização
+      }
+    }
+  });
+  socket.on("close", () => sockets.delete(socket));
+  socket.on("error", () => sockets.delete(socket));
+}
+
+function parseWsFrames(buffer) {
+  const messages = [];
+  let offset = 0;
+  while (offset + 2 <= buffer.length) {
+    const opcode = buffer[offset] & 0x0f;
+    const second = buffer[offset + 1];
+    let length = second & 0x7f;
+    let cursor = offset + 2;
+    if (length === 126) {
+      if (cursor + 2 > buffer.length) break;
+      length = buffer.readUInt16BE(cursor);
+      cursor += 2;
+    } else if (length === 127) {
+      if (cursor + 8 > buffer.length) break;
+      length = Number(buffer.readBigUInt64BE(cursor));
+      cursor += 8;
+    }
+    const masked = Boolean(second & 0x80);
+    const mask = masked ? buffer.subarray(cursor, cursor + 4) : null;
+    if (masked) cursor += 4;
+    if (cursor + length > buffer.length) break;
+    const payload = Buffer.from(buffer.subarray(cursor, cursor + length));
+    if (masked) {
+      for (let index = 0; index < payload.length; index += 1) payload[index] ^= mask[index % 4];
+    }
+    if (opcode === 0x1) messages.push(payload.toString("utf8"));
+    offset = cursor + length;
+  }
+  return { messages, remainder: buffer.subarray(offset) };
+}
+
+function sendWs(socket, data) {
+  const payload = Buffer.from(data);
+  let header;
+  if (payload.length < 126) {
+    header = Buffer.from([0x81, payload.length]);
+  } else if (payload.length < 65536) {
+    header = Buffer.alloc(4);
+    header[0] = 0x81;
+    header[1] = 126;
+    header.writeUInt16BE(payload.length, 2);
+  } else {
+    header = Buffer.alloc(10);
+    header[0] = 0x81;
+    header[1] = 127;
+    header.writeBigUInt64BE(BigInt(payload.length), 2);
+  }
+  socket.write(Buffer.concat([header, payload]));
+}
+
+server.on("upgrade", (req, socket) => {
+  if (req.headers.upgrade?.toLowerCase() === "websocket") {
+    acceptWebSocket(req, socket).catch(() => socket.destroy());
+  } else {
+    socket.destroy();
+  }
+});
+
+server.on("error", (error) => {
+  if (error.code === "EADDRINUSE") {
+    console.error(`Porta ${PORT} já está em uso. Feche o servidor antigo ou finalize o processo preso antes de iniciar novamente.`);
+    process.exitCode = 1;
+    return;
+  }
+  throw error;
+});
+
+server.listen(PORT, () => {
+  console.log(`Asteria está online em http://localhost:${PORT}`);
+});
+
+let shuttingDown = false;
+function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Encerrando Asteria com segurança (${signal})...`);
+  for (const player of players.values()) persistPlayer(player);
+  for (const socket of sockets) socket.destroy();
+  server.close(() => {
+    database.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 5000).unref();
+}
+
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
