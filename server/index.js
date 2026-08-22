@@ -1390,6 +1390,7 @@ function broadcastState() {
 
 setInterval(tickWorld, 80);
 setInterval(broadcastState, 90);
+setInterval(() => database.checkpoint(), 60_000).unref();
 
 function contentType(filePath) {
   const ext = path.extname(filePath).toLowerCase();
