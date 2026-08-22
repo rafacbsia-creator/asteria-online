@@ -110,14 +110,14 @@ async function main() {
     body: JSON.stringify({ id: joined.player.id, type: "togglePvp" }),
   });
   if (!armedPvp.player?.pvpEnabled || !armedPvp.player?.inSafeArea) throw new Error("PvP não pôde ser armado mantendo a proteção da cidade.");
-  const pvpFloor = await fetchJson("/api/input", {
+  let pvpFloor = await fetchJson("/api/input", {
     method: "POST",
     body: JSON.stringify({ id: joined.player.id, type: "floor", floor: 2 }),
   });
-  if (pvpFloor.player?.inSafeArea || !pvpFloor.player?.pvpEnabled) throw new Error("Andar 2 não removeu a proteção territorial mantendo o PvP armado.");
+  if (!pvpFloor.player?.inSafeArea || !pvpFloor.player?.pvpEnabled) throw new Error("A cidade do andar 2 não manteve a proteção territorial com o PvP armado.");
   const floorTwo = pvpFloor.world?.floors?.find?.((floor) => Number(floor.id) === 2) || joined.world?.floors?.find?.((floor) => Number(floor.id) === 2);
   if (!floorTwo?.spawn || Math.hypot(pvpFloor.player.x - floorTwo.spawn.x, pvpFloor.player.y - floorTwo.spawn.y) > 60) throw new Error("Jogador não nasceu na vila configurada do andar 2.");
-  const physicalArena = await fetchJson("/api/input", {
+  let physicalArena = await fetchJson("/api/input", {
     method: "POST",
     body: JSON.stringify({ id: physical.player.id, type: "floor", floor: 2 }),
   });
@@ -125,7 +125,12 @@ async function main() {
     method: "POST",
     body: JSON.stringify({ id: physical.player.id, type: "togglePvp" }),
   });
-  if (!physicalArmed.player?.pvpEnabled || physicalArmed.player?.inSafeArea) throw new Error("Segundo jogador não entrou armado na arena PvP.");
+  if (!physicalArmed.player?.pvpEnabled || !physicalArmed.player?.inSafeArea) throw new Error("Segundo jogador não ficou protegido dentro da cidade do andar 2.");
+  for (let step = 0; step < 34; step += 1) {
+    pvpFloor = await fetchJson("/api/input", { method: "POST", body: JSON.stringify({ id: joined.player.id, type: "input", dx: 0, dy: 1 }) });
+    physicalArena = await fetchJson("/api/input", { method: "POST", body: JSON.stringify({ id: physical.player.id, type: "input", dx: 0, dy: 1 }) });
+  }
+  if (pvpFloor.player?.inSafeArea || physicalArena.player?.inSafeArea) throw new Error("Jogadores não conseguiram sair pelo portão sul para a área PvP.");
   const hpBeforePvp = physicalArena.player.hp;
   const pvpAttack = await fetchJson("/api/input", {
     method: "POST",
@@ -208,8 +213,11 @@ async function main() {
   const citadel = state.world?.citadel;
   if (!citadel?.width || !citadel?.height || !citadel?.gate?.width) throw new Error("A cidadela inicial não trouxe muralhas e portão configurados.");
   if (citadel.gate.side !== "south" || citadel.gate.width < 100) throw new Error("O portão sul da cidadela não está transitável.");
-  const invadedTown = (monster) => Math.abs(monster.x - safeArea.x) <= safeArea.width / 2 + 70 && Math.abs(monster.y - safeArea.y) <= safeArea.height / 2 + 70;
-  if (!safeArea?.width || !safeArea?.height || state.monsters.some(invadedTown)) throw new Error("Um oponente invadiu a vila inicial.");
+  const invadedTown = (monster) => {
+    const area = Number(monster.floor || 1) === 1 ? safeArea : state.world?.floors?.find((floor) => Number(floor.id) === Number(monster.floor || 1))?.settlement;
+    return area && Math.abs(monster.x - area.x) <= area.width / 2 + 150 && Math.abs(monster.y - area.y) <= area.height / 2 + 150;
+  };
+  if (!safeArea?.width || !safeArea?.height || state.monsters.some(invadedTown)) throw new Error("Um oponente invadiu a faixa protegida de uma cidadela.");
   const outsideTown = (npc) => Math.abs(npc.x - safeArea.x) > safeArea.width / 2 || Math.abs(npc.y - safeArea.y) > safeArea.height / 2;
   if (state.npcs.filter((npc) => Number(npc.floor || 1) === 1).some(outsideTown)) throw new Error("Um NPC principal ficou fora da vila inicial.");
   if (!Array.isArray(state.players) || !state.players.some((player) => player.id === rejoined.player.id)) throw new Error("Jogador não apareceu no estado do mundo.");

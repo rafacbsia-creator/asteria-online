@@ -484,7 +484,7 @@ function createMonster(number) {
   const goldMax = archetype.gold?.[1] || goldMin + 4;
   let x = 260 + Math.random() * (WORLD.width - 520);
   let y = 220 + Math.random() * (WORLD.height - 440);
-  for (let attempt = 0; attempt < 24 && insideSafeBounds({ x, y }, 110); attempt += 1) {
+  for (let attempt = 0; attempt < 80 && insideSafeBounds({ x, y, floor }, 170); attempt += 1) {
     x = 260 + Math.random() * (WORLD.width - 520);
     y = 220 + Math.random() * (WORLD.height - 440);
   }
@@ -719,11 +719,11 @@ function publicPresence(player) {
 }
 
 function isInSafeArea(entity) {
-  return Number(entity?.floor || 1) === 1 && insideSafeBounds(entity);
+  return insideSafeBounds(entity);
 }
 
 function insideSafeBounds(entity, padding = 0) {
-  const area = WORLD.safeArea;
+  const area = Number(entity?.floor || 1) === 1 ? WORLD.safeArea : floorConfig(entity?.floor || 1).settlement;
   if (area.shape === "rectangle" || area.width || area.height) {
     return Math.abs(entity.x - area.x) <= Number(area.width || 0) / 2 + padding
       && Math.abs(entity.y - area.y) <= Number(area.height || 0) / 2 + padding;
@@ -1333,12 +1333,12 @@ function tickWorld() {
     const speed = nearest && nearest.dist < 260 ? 1.75 : 1.05;
     monster.x = clamp(monster.x + Math.cos(monster.dir) * speed, 120, WORLD.width - 120);
     monster.y = clamp(monster.y + Math.sin(monster.dir) * speed, 120, WORLD.height - 120);
-    if (insideSafeBounds(monster, 85)) {
-      const area = WORLD.safeArea;
-      const left = area.x - area.width / 2 - 85;
-      const right = area.x + area.width / 2 + 85;
-      const top = area.y - area.height / 2 - 85;
-      const bottom = area.y + area.height / 2 + 85;
+    if (insideSafeBounds(monster, 170)) {
+      const area = Number(monster.floor || 1) === 1 ? WORLD.safeArea : floorConfig(monster.floor || 1).settlement;
+      const left = area.x - area.width / 2 - 170;
+      const right = area.x + area.width / 2 + 170;
+      const top = area.y - area.height / 2 - 170;
+      const bottom = area.y + area.height / 2 + 170;
       const exits = [
         { distance: Math.abs(monster.x - left), x: left, y: monster.y, dir: Math.PI },
         { distance: Math.abs(monster.x - right), x: right, y: monster.y, dir: 0 },
@@ -1348,7 +1348,7 @@ function tickWorld() {
       monster.x = exits[0].x;
       monster.y = exits[0].y;
       monster.dir = exits[0].dir;
-      monster.nextTurn = now + 1200;
+      monster.nextTurn = now + 2200;
     }
   }
 

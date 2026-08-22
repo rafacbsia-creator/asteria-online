@@ -7,8 +7,8 @@
   const CLASS_COLUMNS = { "Guardião": 0, Arcanista: 3, Patrulheiro: 6, "Clérigo": 9 };
   // O conteúdo visual não começa exatamente nos múltiplos de 128 px. Estes
   // recortes acompanham cada sprite e evitam capturar arma/pé do quadro vizinho.
-  const FRAME_LEFTS = [36, 160, 288, 424, 544, 664, 768, 888, 1000, 1136, 1254, 1374];
-  const FRAME_WIDTHS = [120, 120, 120, 128, 128, 128, 128, 128, 128, 128, 128, 128];
+  const FRAME_LEFTS = [44, 168, 296, 424, 544, 664, 768, 888, 1000, 1136, 1254, 1374];
+  const FRAME_WIDTHS = [112, 112, 112, 128, 128, 128, 128, 128, 128, 128, 128, 128];
   // A geração preservou as linhas, mas deixou espaçamentos verticais diferentes.
   // Cortes explícitos mantêm os pés na mesma âncora ao trocar de direção.
   const DIRECTION_SLICES = {

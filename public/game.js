@@ -1615,9 +1615,10 @@ function drawLandmarks() {
 }
 
 function drawSafeArea() {
-  if (!world.safeArea || !settings.showSafeArea || Number(me?.floor || 1) !== 1) return;
-  const p = toScreen({ x: world.safeArea.x - (world.safeArea.width || 780) / 2 + 86, y: world.safeArea.y - (world.safeArea.height || 460) / 2 + 32 });
-  const label = "ZONA NEUTRA";
+  const area = activeSettlement();
+  if (!area || !settings.showSafeArea) return;
+  const p = toScreen({ x: area.x - (area.width || 780) / 2 + 110, y: area.y - (area.height || 460) / 2 + 32 });
+  const label = `ZONA NEUTRA · ${String(area.name || "CIDADE").toUpperCase()}`;
   ctx.font = "900 11px Verdana, sans-serif";
   ctx.textAlign = "center";
   const width = ctx.measureText(label).width + 24;
