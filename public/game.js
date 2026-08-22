@@ -68,6 +68,12 @@ statusPill.className = "connection-pill hidden";
 statusPill.textContent = "Conectando...";
 document.querySelector("#game-shell").appendChild(statusPill);
 
+const itemContextMenu = document.createElement("div");
+itemContextMenu.id = "item-context-menu";
+itemContextMenu.className = "hidden";
+itemContextMenu.setAttribute("role", "menu");
+document.querySelector("#game-shell").appendChild(itemContextMenu);
+
 const keys = new Set();
 let me = null;
 let ws = null;
@@ -543,6 +549,7 @@ function toggleSkillsPanel() {
 }
 
 function closeTopGamePanel() {
+  if (!itemContextMenu.classList.contains("hidden")) { closeItemContextMenu(); return; }
   if (!settingsPanel.classList.contains("hidden")) return settingsPanel.classList.add("hidden");
   if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
@@ -834,6 +841,44 @@ inventoryGrid.addEventListener("click", (event) => {
   const slot = event.target.closest(".item-slot[data-uid]");
   if (!slot || !me) return;
   send({ type: "useItem", itemUid: slot.dataset.uid });
+});
+
+function closeItemContextMenu() {
+  itemContextMenu.classList.add("hidden");
+  itemContextMenu.innerHTML = "";
+  delete itemContextMenu.dataset.uid;
+}
+
+inventoryGrid.addEventListener("contextmenu", (event) => {
+  const slot = event.target.closest(".item-slot[data-uid]");
+  if (!slot || !me) return;
+  event.preventDefault();
+  const item = (me.inventory || []).find((entry) => (entry.uid || entry.id) === slot.dataset.uid);
+  if (!item) return;
+  itemContextMenu.dataset.uid = slot.dataset.uid;
+  itemContextMenu.innerHTML = `
+    <div class="item-context-title">${globalThis.ASTERIA_ITEMS?.markup(item, "context-item-icon") || escapeHtml(item.icon || "◌")}<span><strong>${escapeHtml(item.name)}</strong><small>x${Number(item.qty || 1)} · ${escapeHtml(item.rarity || "comum")}</small></span></div>
+    <button type="button" data-item-action="sell">🪙 Vender por ${Number(item.sellValue || 1)} ouro</button>
+    <button type="button" data-item-action="delete" class="danger">🗑️ Descartar 1 unidade</button>
+    <button type="button" data-item-action="cancel">Cancelar</button>`;
+  itemContextMenu.classList.remove("hidden");
+  const menuWidth = 230;
+  const menuHeight = 154;
+  itemContextMenu.style.left = `${Math.max(8, Math.min(window.innerWidth - menuWidth - 8, event.clientX))}px`;
+  itemContextMenu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, event.clientY))}px`;
+});
+
+itemContextMenu.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-item-action]");
+  if (!button) return;
+  const uid = itemContextMenu.dataset.uid;
+  if (uid && button.dataset.itemAction === "sell") send({ type: "sellItem", itemUid: uid });
+  if (uid && button.dataset.itemAction === "delete") send({ type: "deleteItem", itemUid: uid });
+  closeItemContextMenu();
+});
+
+window.addEventListener("pointerdown", (event) => {
+  if (!itemContextMenu.classList.contains("hidden") && !event.target.closest("#item-context-menu") && !event.target.closest(".item-slot[data-uid]")) closeItemContextMenu();
 });
 
 questList.addEventListener("click", (event) => {
@@ -1168,7 +1213,7 @@ function renderInventory() {
     const item = items[index];
     if (!item) return `<div class="item-slot"></div>`;
     return `
-      <button class="item-slot rarity-${escapeHtml(item.rarity || "comum")}" data-uid="${escapeHtml(item.uid || item.id)}" title="${escapeHtml((item.usable || item.kind === "equipamento") ? `${item.text || ""} Clique para usar/equipar.` : item.text || "")}">
+    <button class="item-slot rarity-${escapeHtml(item.rarity || "comum")}" data-uid="${escapeHtml(item.uid || item.id)}" title="${escapeHtml((item.usable || item.kind === "equipamento") ? `${item.text || ""} Clique esquerdo para usar/equipar; botão direito para vender ou descartar.` : `${item.text || ""} Botão direito para vender ou descartar.`)}">
         ${globalThis.ASTERIA_ITEMS?.markup(item, "item-icon") || `<span class="item-icon">${escapeHtml(item.icon || "◌")}</span>`}
         <span class="item-name">${escapeHtml(item.name)}</span>
         <span class="item-qty">x${item.qty || 1}</span>

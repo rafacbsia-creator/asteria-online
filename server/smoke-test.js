@@ -84,6 +84,22 @@ async function main() {
   });
   if (invalidClaim.player.gold !== goldBeforeInvalidClaim) throw new Error("Quest incompleta liberou recompensa indevidamente.");
 
+  const sellTarget = joined.player.inventory.find((item) => Number(item.qty || 1) > 1);
+  if (!sellTarget?.sellValue) throw new Error("Item inicial não trouxe valor de venda.");
+  const sold = await fetchJson("/api/input", {
+    method: "POST",
+    body: JSON.stringify({ id: joined.player.id, type: "sellItem", itemUid: sellTarget.uid }),
+  });
+  const soldStack = sold.player.inventory.find((item) => item.uid === sellTarget.uid);
+  if (sold.player.gold !== goldBeforeInvalidClaim + sellTarget.sellValue || Number(soldStack?.qty || 0) !== Number(sellTarget.qty) - 1) throw new Error("Venda de item não creditou ouro ou não retirou uma unidade.");
+
+  const deleteTarget = sold.player.inventory.find((item) => item.uid !== sellTarget.uid);
+  const discarded = await fetchJson("/api/input", {
+    method: "POST",
+    body: JSON.stringify({ id: joined.player.id, type: "deleteItem", itemUid: deleteTarget.uid }),
+  });
+  if (discarded.player.inventory.some((item) => item.uid === deleteTarget.uid)) throw new Error("Descarte não removeu o item escolhido.");
+
   await fetchJson("/api/input", {
     method: "POST",
     body: JSON.stringify({ id: joined.player.id, type: "skill", skillId: "mend" }),

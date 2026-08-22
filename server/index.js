@@ -677,7 +677,7 @@ function publicPlayer(player) {
     gold: player.gold,
     floor: player.floor || 1,
     rescueAvailableAt: player.rescueAvailableAt || 0,
-    inventory: player.inventory,
+    inventory: player.inventory.map((item) => ({ ...item, sellValue: itemSellValue(item) })),
     equipment: player.equipment || {},
     proficiencies: player.proficiencies || baseProficiencies(player.className),
     talentPoints: player.talentPoints || 0,
@@ -1130,6 +1130,37 @@ function consumeInventoryItem(player, item) {
   if (item.qty <= 0) player.inventory = player.inventory.filter((entry) => entry.uid !== item.uid);
 }
 
+function itemSellValue(item) {
+  const rarityValue = { comum: 4, incomum: 10, raro: 25, "épico": 60, "?pico": 60 }[item?.rarity] || 3;
+  const equipmentValue = Number(item?.damageBonus || 0) * 4 + Number(item?.maxHpBonus || 0) + Number(item?.manaBonus || 0) + Number(item?.shieldBonus || 0);
+  return Math.max(1, Math.round(rarityValue + equipmentValue + Number(item?.goldValue || 0) * 0.5));
+}
+
+function sellInventoryItem(player, itemUid) {
+  const item = player?.inventory?.find((entry) => entry.uid === itemUid || entry.id === itemUid);
+  if (!item) return false;
+  const value = itemSellValue(item);
+  consumeInventoryItem(player, item);
+  player.gold += value;
+  player.stats = { ...baseStats(), ...(player.stats || {}) };
+  player.stats.goldEarned += value;
+  addHistory(player, "item-sold", `Vendeu ${item.name} por ${value} ouro.`, { itemId: item.id, value });
+  addChat("Mercado", `${player.name} vendeu ${item.icon} ${item.name} por ${value} ouro.`);
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `+${value} ouro` });
+  persistPlayer(player);
+  return true;
+}
+
+function deleteInventoryItem(player, itemUid) {
+  const item = player?.inventory?.find((entry) => entry.uid === itemUid || entry.id === itemUid);
+  if (!item) return false;
+  consumeInventoryItem(player, item);
+  addHistory(player, "item-discarded", `Descartou ${item.name}.`, { itemId: item.id });
+  addChat("Inventário", `${player.name} descartou ${item.icon} ${item.name}.`);
+  persistPlayer(player);
+  return true;
+}
+
 function useItem(player, itemUid) {
   if (!player) return;
   const item = player.inventory.find((entry) => entry.uid === itemUid || entry.id === itemUid);
@@ -1242,6 +1273,14 @@ function handleCommand(player, body) {
   }
   if (body.type === "claimQuest") {
     claimQuest(player, String(body.questId || ""));
+    return;
+  }
+  if (body.type === "sellItem") {
+    sellInventoryItem(player, String(body.itemUid || ""));
+    return;
+  }
+  if (body.type === "deleteItem") {
+    deleteInventoryItem(player, String(body.itemUid || ""));
     return;
   }
   if (body.type === "input") movePlayer(player, body.dx, body.dy);
