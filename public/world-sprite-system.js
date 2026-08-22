@@ -9,7 +9,12 @@
   buildingAtlas.src = "/assets/asteria-town-buildings-v1.png?v=1";
 
   const monsterColumns = { boar: 0, wolf: 1, spider: 2, bandit: 3, wisp: 4, golem: 5 };
-  const npcColumns = { "elder-mira": 0, "blacksmith-orun": 1, "merchant-lyra": 2, "warden-tor": 3 };
+  const npcColumns = {
+    "elder-mira": 0, "druid-ena": 0, "archivist-sel": 0, "oracle-nyx": 0,
+    "blacksmith-orun": 1, "scout-varen": 1, "captain-brann": 1, "keeper-dor": 1,
+    "merchant-lyra": 2, "merchant-nara": 2, "relic-merchant-ursa": 2, "merchant-vesper": 2,
+    "warden-tor": 3, "warden-ivar": 3, "warden-korr": 3, "warden-mor": 3,
+  };
   const decorCells = {
     tent: [0, 0], crate: [1, 0], barrel: [2, 0], banner: [3, 0], campfire: [4, 0],
     sign: [0, 1], wagon: [1, 1], tree: [2, 1], stone: [3, 1], crystal: [4, 1],
@@ -104,7 +109,9 @@
     if (npc.floor && Number(npc.floor) !== Number(me?.floor || 1)) return;
     const p = toScreen(npc);
     const column = npcColumns[npc.id] ?? 0;
-    const [width, height] = npcSizes[npc.id] || [72, 84];
+    const roleColumn = npcColumns[npc.id] ?? 0;
+    const roleSizes = [[74, 84], [76, 84], [70, 82], [76, 86]];
+    const [width, height] = npcSizes[npc.id] || roleSizes[roleColumn] || [72, 84];
     const distance = me ? Math.hypot(npc.x - me.x, npc.y - me.y) : Infinity;
     const near = distance < 92;
     const direction = near && me ? cardinalFromAngle(Math.atan2(me.y - npc.y, me.x - npc.x)) : (npc.direction || "south");

@@ -223,12 +223,16 @@ async function main() {
   if (!Array.isArray(state.monsters) || state.monsters.length === 0) throw new Error("Estado do mundo não trouxe monstros.");
   const monsterKinds = new Set(state.monsters.map((monster) => monster.kind));
   if (!["boar", "wolf", "spider", "bandit", "wisp", "golem"].every((kind) => monsterKinds.has(kind))) throw new Error("O mundo não trouxe todas as famílias de oponentes.");
-  if (!Array.isArray(state.npcs) || state.npcs.length < 10) throw new Error("O mundo não trouxe os NPCs dos quatro andares.");
-  if (![1, 2, 3, 4].every((floor) => state.npcs.some((npc) => Number(npc.floor) === floor))) throw new Error("Há andar sem NPC próprio.");
+  if (!Array.isArray(state.npcs) || state.npcs.length < 16) throw new Error("O mundo não trouxe os quatro NPCs de cada cidadela.");
+  if (![1, 2, 3, 4].every((floor) => state.npcs.filter((npc) => Number(npc.floor) === floor).length >= 4)) throw new Error("Há cidadela sem a formação completa de NPCs.");
   const safeArea = state.world?.safeArea;
   const citadel = state.world?.citadel;
   if (!citadel?.width || !citadel?.height || !citadel?.gate?.width) throw new Error("A cidadela inicial não trouxe muralhas e portão configurados.");
   if (citadel.gate.side !== "south" || citadel.gate.width < 100) throw new Error("O portão sul da cidadela não está transitável.");
+  if (![1, 2, 3, 4].every((floor) => {
+    const settlement = state.world?.floors?.find((entry) => Number(entry.id) === floor)?.settlement;
+    return settlement?.width === citadel.width && settlement?.height === citadel.height;
+  })) throw new Error("As cidadelas dos andares 2, 3 e 4 não repetem a formação territorial do andar 1.");
   const invadedTown = (monster) => {
     const area = Number(monster.floor || 1) === 1 ? safeArea : state.world?.floors?.find((floor) => Number(floor.id) === Number(monster.floor || 1))?.settlement;
     return area && Math.abs(monster.x - area.x) <= area.width / 2 + 150 && Math.abs(monster.y - area.y) <= area.height / 2 + 150;
