@@ -95,6 +95,7 @@ let questsOpen = false;
 let shopOpen = false;
 let activeShopNpcId = "";
 let activeShopTab = "buy";
+let lastInventorySignature = "";
 let reconnectAttempts = 0;
 let reconnectTimer = null;
 let lastStateAt = Date.now();
@@ -130,6 +131,7 @@ function closeFloatingGamePanels() {
   questsOpen = false;
   shopOpen = false;
   activeShopNpcId = "";
+  lastInventorySignature = "";
   settings.showSkillsPanel = false;
   inventoryPanel.classList.add("hidden");
   progressPanel.classList.add("hidden");
@@ -536,7 +538,7 @@ function syncCommandDock() {
 function toggleInventoryPanel() {
   inventoryOpen = !inventoryOpen;
   inventoryPanel.classList.toggle("hidden", !inventoryOpen);
-  if (inventoryOpen) renderInventory();
+  if (inventoryOpen) renderInventory(true);
   syncCommandDock();
 }
 
@@ -663,6 +665,7 @@ joinButton.addEventListener("click", async () => {
   });
   me = joined.player;
   world = joined.world;
+  lastInventorySignature = "";
   closeFloatingGamePanels();
   enterGameMode();
   applyWindowVisibility();
@@ -900,6 +903,7 @@ heroCard.addEventListener("click", (event) => {
 inventoryGrid.addEventListener("click", (event) => {
   const slot = event.target.closest(".item-slot[data-uid]");
   if (!slot || !me) return;
+  lastInventorySignature = "";
   send({ type: "useItem", itemUid: slot.dataset.uid });
 });
 
@@ -942,8 +946,8 @@ itemContextMenu.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-item-action]");
   if (!button) return;
   const uid = itemContextMenu.dataset.uid;
-  if (uid && button.dataset.itemAction === "sell") send({ type: "sellItem", itemUid: uid });
-  if (uid && button.dataset.itemAction === "delete") send({ type: "deleteItem", itemUid: uid });
+  if (uid && button.dataset.itemAction === "sell") { lastInventorySignature = ""; send({ type: "sellItem", itemUid: uid }); }
+  if (uid && button.dataset.itemAction === "delete") { lastInventorySignature = ""; send({ type: "deleteItem", itemUid: uid }); }
   closeItemContextMenu();
 });
 
@@ -970,10 +974,11 @@ shopList?.addEventListener("click", (event) => {
   const sellButton = event.target.closest("button[data-sell-item]");
   if (!me) return;
   if (buyButton) {
+    lastInventorySignature = "";
     send({ type: "buyItem", npcId: activeShopNpcId, itemId: buyButton.dataset.buyItem });
     return;
   }
-  if (sellButton) send({ type: "sellItem", itemUid: sellButton.dataset.sellItem });
+  if (sellButton) { lastInventorySignature = ""; send({ type: "sellItem", itemUid: sellButton.dataset.sellItem }); }
 });
 
 respawnButton.addEventListener("click", () => {
@@ -1351,8 +1356,31 @@ function renderShop() {
     : `<div class="shop-empty">Este NPC ainda não tem itens cadastrados.</div>`;
 }
 
-function renderInventory() {
+function inventorySignature() {
+  if (!me) return "";
+  const items = (me.inventory || []).map((item) => [
+    item.uid || item.id,
+    item.id,
+    item.qty || 1,
+    item.name,
+    item.sellValue || 0,
+    item.heal || 0,
+    item.manaHeal || 0,
+    item.shield || 0,
+    item.goldValue || 0,
+  ].join(":")).join("|");
+  const equipment = Object.entries(me.equipment || {})
+    .map(([slot, item]) => `${slot}:${item?.uid || item?.id || ""}`)
+    .sort()
+    .join("|");
+  return `${me.gold || 0}::${items}::${equipment}`;
+}
+
+function renderInventory(force = false) {
   if (!me || inventoryPanel.classList.contains("hidden")) return;
+  const signature = inventorySignature();
+  if (!force && signature === lastInventorySignature) return;
+  lastInventorySignature = signature;
   const items = me.inventory || [];
   inventoryGold.textContent = me.gold || 0;
   renderEquipmentSlots();
