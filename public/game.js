@@ -868,6 +868,16 @@ inventoryGrid.addEventListener("contextmenu", (event) => {
   itemContextMenu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, event.clientY))}px`;
 });
 
+inventoryGrid.addEventListener("pointermove", (event) => {
+  const slot = event.target.closest(".item-slot[data-uid]");
+  const tooltip = slot?.querySelector(".item-tooltip");
+  if (!tooltip) return;
+  const tooltipWidth = 230;
+  const left = event.clientX + tooltipWidth + 28 > window.innerWidth ? event.clientX - tooltipWidth - 18 : event.clientX + 18;
+  tooltip.style.left = `${Math.max(8, left)}px`;
+  tooltip.style.top = `${Math.max(12, Math.min(window.innerHeight - 170, event.clientY - 38))}px`;
+});
+
 itemContextMenu.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-item-action]");
   if (!button) return;
@@ -1212,11 +1222,27 @@ function renderInventory() {
   inventoryGrid.innerHTML = Array.from({ length: 24 }, (_, index) => {
     const item = items[index];
     if (!item) return `<div class="item-slot"></div>`;
+    const effects = [
+      item.bonus,
+      item.heal ? `Restaura ${item.heal} de vida` : "",
+      item.manaHeal ? `Restaura ${item.manaHeal} de mana` : "",
+      item.shield ? `Concede ${item.shield} de escudo` : "",
+      item.goldValue ? `Contém ${item.goldValue} de ouro` : "",
+    ].filter(Boolean);
+    const action = item.usable || item.kind === "equipamento" ? "Clique para usar ou equipar" : "Item de coleta";
     return `
-    <button class="item-slot rarity-${escapeHtml(item.rarity || "comum")}" data-uid="${escapeHtml(item.uid || item.id)}" title="${escapeHtml((item.usable || item.kind === "equipamento") ? `${item.text || ""} Clique esquerdo para usar/equipar; botão direito para vender ou descartar.` : `${item.text || ""} Botão direito para vender ou descartar.`)}">
+    <button class="item-slot rarity-${escapeHtml(item.rarity || "comum")}" data-uid="${escapeHtml(item.uid || item.id)}" aria-label="${escapeHtml(item.name)}">
         ${globalThis.ASTERIA_ITEMS?.markup(item, "item-icon") || `<span class="item-icon">${escapeHtml(item.icon || "◌")}</span>`}
         <span class="item-name">${escapeHtml(item.name)}</span>
         <span class="item-qty">x${item.qty || 1}</span>
+        <span class="item-tooltip" role="tooltip">
+          <strong>${escapeHtml(item.name)}</strong>
+          <small>${escapeHtml(item.kind || "item")} · ${escapeHtml(item.rarity || "comum")}</small>
+          <span>${escapeHtml(item.text || "Item encontrado nas terras de Asteria.")}</span>
+          ${effects.length ? `<b>${escapeHtml(effects.join(" · "))}</b>` : ""}
+          <em>Valor de venda: ${Number(item.sellValue || 0)} ouro</em>
+          <i>${escapeHtml(action)} · Botão direito: vender ou descartar</i>
+        </span>
       </button>`;
   }).join("");
 }
