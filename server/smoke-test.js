@@ -93,7 +93,33 @@ async function main() {
   const soldStack = sold.player.inventory.find((item) => item.uid === sellTarget.uid);
   if (sold.player.gold !== goldBeforeInvalidClaim + sellTarget.sellValue || Number(soldStack?.qty || 0) !== Number(sellTarget.qty) - 1) throw new Error("Venda de item não creditou ouro ou não retirou uma unidade.");
 
-  const deleteTarget = sold.player.inventory.find((item) => item.uid !== sellTarget.uid);
+  const stateWithShop = await fetchJson("/api/state");
+  const starterMerchant = stateWithShop.npcs?.find((npc) => npc.id === "merchant-lyra");
+  if (!starterMerchant?.shopItems?.length) throw new Error("Mercador inicial não trouxe catálogo de compra.");
+  const expensiveOffer = starterMerchant.shopItems.find((item) => Number(item.price || 0) > sold.player.gold);
+  if (!expensiveOffer) throw new Error("Catálogo inicial não trouxe item com preço validável.");
+  const blockedBuy = await fetchJson("/api/input", {
+    method: "POST",
+    body: JSON.stringify({ id: joined.player.id, type: "buyItem", npcId: starterMerchant.id, itemId: expensiveOffer.id }),
+  });
+  if (blockedBuy.player.gold !== sold.player.gold || blockedBuy.player.inventory.length !== sold.player.inventory.length) throw new Error("Compra sem ouro suficiente alterou o personagem.");
+
+  const shopFund = sold.player.inventory.find((item) => item.id === "iron-sword") || sold.player.inventory.find((item) => item.uid !== sellTarget.uid);
+  const funded = await fetchJson("/api/input", {
+    method: "POST",
+    body: JSON.stringify({ id: joined.player.id, type: "sellItem", itemUid: shopFund.uid }),
+  });
+  const cheapOffer = starterMerchant.shopItems
+    .filter((item) => Number(item.price || 0) <= funded.player.gold)
+    .sort((a, b) => Number(a.price || 0) - Number(b.price || 0))[0];
+  if (!cheapOffer) throw new Error("Venda inicial não gerou ouro suficiente para comprar no NPC.");
+  const bought = await fetchJson("/api/input", {
+    method: "POST",
+    body: JSON.stringify({ id: joined.player.id, type: "buyItem", npcId: starterMerchant.id, itemId: cheapOffer.id }),
+  });
+  if (bought.player.gold !== funded.player.gold - cheapOffer.price || !bought.player.inventory.some((item) => item.id === cheapOffer.id)) throw new Error("Compra no NPC não debitou ouro ou não adicionou item.");
+
+  const deleteTarget = bought.player.inventory.find((item) => item.uid !== sellTarget.uid);
   const discarded = await fetchJson("/api/input", {
     method: "POST",
     body: JSON.stringify({ id: joined.player.id, type: "deleteItem", itemUid: deleteTarget.uid }),

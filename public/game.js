@@ -59,6 +59,11 @@ const achievementList = document.querySelector("#achievement-list");
 const historyList = document.querySelector("#history-list");
 const questsPanel = document.querySelector("#quests-panel");
 const questList = document.querySelector("#quest-list");
+const shopPanel = document.querySelector("#shop-panel");
+const shopTitle = document.querySelector("#shop-title");
+const shopGold = document.querySelector("#shop-gold");
+const shopList = document.querySelector("#shop-list");
+const shopTabs = document.querySelector(".shop-tabs");
 const topBars = document.querySelector("#top-bars");
 const hpLabel = document.querySelector("#hp-label");
 const mpLabel = document.querySelector("#mp-label");
@@ -87,6 +92,9 @@ let pendingMouseSkill = null;
 let inventoryOpen = false;
 let progressOpen = false;
 let questsOpen = false;
+let shopOpen = false;
+let activeShopNpcId = "";
+let activeShopTab = "buy";
 let reconnectAttempts = 0;
 let reconnectTimer = null;
 let lastStateAt = Date.now();
@@ -120,10 +128,13 @@ function closeFloatingGamePanels() {
   inventoryOpen = false;
   progressOpen = false;
   questsOpen = false;
+  shopOpen = false;
+  activeShopNpcId = "";
   settings.showSkillsPanel = false;
   inventoryPanel.classList.add("hidden");
   progressPanel.classList.add("hidden");
   questsPanel.classList.add("hidden");
+  shopPanel.classList.add("hidden");
   skillsPanel.classList.add("hidden");
   deathPanel.classList.add("hidden");
   rightSidebar.classList.add("hidden");
@@ -517,6 +528,7 @@ function syncCommandDock() {
   commandDock.querySelector('[data-command="inventory"]')?.classList.toggle("active", inventoryOpen);
   commandDock.querySelector('[data-command="progress"]')?.classList.toggle("active", progressOpen);
   commandDock.querySelector('[data-command="quests"]')?.classList.toggle("active", questsOpen);
+  commandDock.querySelector('[data-command="shop"]')?.classList.toggle("active", shopOpen);
   commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
   commandDock.querySelector('[data-command="hud"]')?.classList.toggle("active", settings.showHud);
 }
@@ -542,6 +554,51 @@ function toggleQuestsPanel() {
   syncCommandDock();
 }
 
+function nearestShopNpc(range = 280) {
+  if (!me) return null;
+  return (state.npcs || [])
+    .filter((npc) => npc.shop && Number(npc.floor || 1) === Number(me.floor || 1))
+    .map((npc) => ({ npc, distance: Math.hypot(npc.x - me.x, npc.y - me.y) }))
+    .filter((entry) => entry.distance <= range)
+    .sort((a, b) => a.distance - b.distance)[0]?.npc || null;
+}
+
+function shopNpcAtPoint(point, radius = 58) {
+  if (!me) return null;
+  return (state.npcs || [])
+    .filter((npc) => npc.shop && Number(npc.floor || 1) === Number(me.floor || 1))
+    .map((npc) => ({ npc, distance: Math.hypot(npc.x - point.x, npc.y - point.y) }))
+    .filter((entry) => entry.distance <= radius)
+    .sort((a, b) => a.distance - b.distance)[0]?.npc || null;
+}
+
+function openShopPanel(npc = nearestShopNpc(280)) {
+  if (!npc) {
+    activeShopNpcId = "";
+    shopOpen = true;
+    shopPanel.classList.remove("hidden");
+    renderShop();
+    syncCommandDock();
+    return;
+  }
+  activeShopNpcId = npc.id;
+  shopOpen = true;
+  shopPanel.classList.remove("hidden");
+  renderShop();
+  syncCommandDock();
+}
+
+function toggleShopPanel() {
+  if (shopOpen) {
+    shopOpen = false;
+    activeShopNpcId = "";
+    shopPanel.classList.add("hidden");
+    syncCommandDock();
+    return;
+  }
+  openShopPanel();
+}
+
 function toggleSkillsPanel() {
   settings.showSkillsPanel = !settings.showSkillsPanel;
   applyWindowVisibility();
@@ -554,6 +611,7 @@ function closeTopGamePanel() {
   if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!questsPanel.classList.contains("hidden")) { questsOpen = false; questsPanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (!shopPanel.classList.contains("hidden")) { shopOpen = false; activeShopNpcId = ""; shopPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!skillsPanel.classList.contains("hidden")) { settings.showSkillsPanel = false; applyWindowVisibility(); }
 }
 
@@ -564,6 +622,7 @@ commandDock.addEventListener("click", (event) => {
   if (command === "inventory") toggleInventoryPanel();
   if (command === "progress") toggleProgressPanel();
   if (command === "quests") toggleQuestsPanel();
+  if (command === "shop") toggleShopPanel();
   if (command === "skills") toggleSkillsPanel();
   if (command === "settings") settingsPanel.classList.remove("hidden");
   if (command === "hud") { settings.showHud = !settings.showHud; applyWindowVisibility(); }
@@ -666,6 +725,7 @@ async function connectSocket(isReconnect = false) {
       renderSkillbar();
       renderProgress();
       renderQuests();
+      renderShop();
       renderTopBars();
       renderSkillsPanel();
       deathPanel.classList.toggle("hidden", !me?.dead);
@@ -897,6 +957,25 @@ questList.addEventListener("click", (event) => {
   send({ type: "claimQuest", questId: button.dataset.questId });
 });
 
+shopTabs?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-shop-tab]");
+  if (!button) return;
+  activeShopTab = button.dataset.shopTab || "buy";
+  shopTabs.querySelectorAll("[data-shop-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
+  renderShop();
+});
+
+shopList?.addEventListener("click", (event) => {
+  const buyButton = event.target.closest("button[data-buy-item]");
+  const sellButton = event.target.closest("button[data-sell-item]");
+  if (!me) return;
+  if (buyButton) {
+    send({ type: "buyItem", npcId: activeShopNpcId, itemId: buyButton.dataset.buyItem });
+    return;
+  }
+  if (sellButton) send({ type: "sellItem", itemUid: sellButton.dataset.sellItem });
+});
+
 respawnButton.addEventListener("click", () => {
   send({ type: "respawn" });
 });
@@ -947,6 +1026,14 @@ function mapPointFromMouse(event) {
 canvas.addEventListener("mousedown", (event) => {
   if (!me || me.dead || event.button !== 0) return;
   const point = mapPointFromMouse(event);
+  const shopNpc = shopNpcAtPoint(point);
+  if (shopNpc && Math.hypot(shopNpc.x - me.x, shopNpc.y - me.y) <= 280) {
+    openShopPanel(shopNpc);
+    clickDestination = null;
+    pendingMouseSkill = null;
+    canvas.focus();
+    return;
+  }
   pendingMouseSkill = null;
   clickDestination = { ...point, setAt: Date.now(), lastDistance: Infinity, stalledSince: 0 };
   canvas.focus();
@@ -1212,6 +1299,56 @@ function renderQuests() {
       <button type="button" data-quest-id="${escapeHtml(quest.id)}" ${!quest.completed || quest.claimed ? "disabled" : ""}>${quest.claimed ? "Concluída" : quest.completed ? "Resgatar recompensa" : `Progresso ${quest.progress}/${quest.target}`}</button>
     </article>`;
   }).join("") || `<p class="muted">As quests serão carregadas ao reconectar.</p>`;
+}
+
+function renderShopItem(item, mode, disabled = false) {
+  const icon = globalThis.ASTERIA_ITEMS?.markup(item, "shop-item-icon") || `<span class="item-icon">${escapeHtml(item.icon || "◌")}</span>`;
+  const price = mode === "buy" ? Number(item.price || 0) : Number(item.sellValue || 0);
+  const effects = [
+    item.bonus,
+    item.heal ? `+${item.heal} vida` : "",
+    item.manaHeal ? `+${item.manaHeal} mana` : "",
+    item.shield ? `+${item.shield} escudo` : "",
+    item.goldValue ? `${item.goldValue} ouro` : "",
+  ].filter(Boolean).join(" · ");
+  const action = mode === "buy"
+    ? `<button type="button" data-buy-item="${escapeHtml(item.id)}" ${disabled ? "disabled" : ""}>Comprar · ${price} ouro</button>`
+    : `<button type="button" data-sell-item="${escapeHtml(item.uid || item.id)}">Vender · ${price} ouro</button>`;
+  return `<article class="shop-row rarity-${escapeHtml(item.rarity || "comum")}">
+    <div class="shop-row-icon">${icon}</div>
+    <div class="shop-row-body">
+      <strong>${escapeHtml(item.name)} ${mode === "sell" ? `<small>x${Number(item.qty || 1)}</small>` : ""}</strong>
+      <span>${escapeHtml(item.kind || "item")} · ${escapeHtml(item.rarity || "comum")}</span>
+      <p>${escapeHtml(effects || item.text || "Item de mercado.")}</p>
+    </div>
+    ${action}
+  </article>`;
+}
+
+function renderShop() {
+  if (!me || shopPanel.classList.contains("hidden")) return;
+  const nearby = nearestShopNpc(280);
+  const npc = (state.npcs || []).find((item) => item.id === activeShopNpcId) || nearby;
+  if (npc?.id && npc.id !== activeShopNpcId) activeShopNpcId = npc.id;
+  shopGold.textContent = Number(me.gold || 0);
+  shopTabs?.querySelectorAll("[data-shop-tab]").forEach((tab) => tab.classList.toggle("active", tab.dataset.shopTab === activeShopTab));
+  if (!npc || Math.hypot(npc.x - me.x, npc.y - me.y) > 280 || Number(npc.floor || 1) !== Number(me.floor || 1)) {
+    shopTitle.textContent = "Loja";
+    shopList.innerHTML = `<div class="shop-empty">Aproxime-se de um NPC mercador para comprar e vender itens.</div>`;
+    return;
+  }
+  shopTitle.textContent = `${npc.name} · ${npc.role}`;
+  if (activeShopTab === "sell") {
+    const sellable = (me.inventory || []).filter((item) => Number(item.sellValue || 0) > 0);
+    shopList.innerHTML = sellable.length
+      ? sellable.map((item) => renderShopItem(item, "sell")).join("")
+      : `<div class="shop-empty">Sua mochila não tem itens vendáveis.</div>`;
+    return;
+  }
+  const offers = npc.shopItems || [];
+  shopList.innerHTML = offers.length
+    ? offers.map((item) => renderShopItem(item, "buy", Number(me.gold || 0) < Number(item.price || 0))).join("")
+    : `<div class="shop-empty">Este NPC ainda não tem itens cadastrados.</div>`;
 }
 
 function renderInventory() {

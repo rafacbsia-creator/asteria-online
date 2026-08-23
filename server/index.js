@@ -279,21 +279,48 @@ const chat = [
 const npcs = [
   { id: "elder-mira", name: "Mira", role: "Anciã Lunar", x: 1180, y: 705, floor: 1, direction: "south", text: "Bem-vindo à Vila Lunar. O templo ao norte guarda a memória dos viajantes." },
   { id: "blacksmith-orun", name: "Orun", role: "Forjador de Runas", x: 1390, y: 885, floor: 1, direction: "west", text: "Esta é a forja da vila. Traga presas, núcleos e fragmentos encontrados na caçada." },
-  { id: "merchant-lyra", name: "Lyra", role: "Mercadora da Vila", x: 970, y: 850, floor: 1, direction: "east", text: "O mercado fica a oeste. Abra bolsas de moedas e use seus itens diretamente na mochila." },
+  { id: "merchant-lyra", name: "Lyra", role: "Mercadora da Vila", x: 970, y: 850, floor: 1, direction: "east", shop: "starter", text: "Tenho poções, proteção leve e moedas para trocar por seus achados." },
   { id: "warden-tor", name: "Tor", role: "Guarda do Portão Sul", x: 1180, y: 1015, floor: 1, direction: "north", text: "Além do portão termina a zona neutra. Prepare seu equipamento antes de sair." },
   { id: "druid-ena", name: "Ena", role: "Druida Raiz-Funda", x: 1720, y: 915, floor: 2, direction: "south", text: "As raízes sentem cada criatura que invade o bosque. Ajude-nos a contê-las." },
   { id: "scout-varen", name: "Varen", role: "Batedor do Bosque", x: 1930, y: 1095, floor: 2, direction: "west", text: "A estrada oriental leva aos ninhos. Não avance sem poções." },
-  { id: "merchant-nara", name: "Nara", role: "Mercadora do Bosque", x: 1510, y: 1060, floor: 2, direction: "east", text: "Tenho suprimentos para quem enfrenta os perigos além dos muros." },
+  { id: "merchant-nara", name: "Nara", role: "Mercadora do Bosque", x: 1510, y: 1060, floor: 2, direction: "east", shop: "forest", text: "Tenho suprimentos e armas leves para quem enfrenta os perigos além dos muros." },
   { id: "warden-ivar", name: "Ivar", role: "Guarda do Portão Sul", x: 1720, y: 1225, floor: 2, direction: "north", text: "A vila termina neste portão. Fora dele, mantenha sua arma pronta." },
   { id: "archivist-sel", name: "Sel", role: "Arquivista das Cinzas", x: 1040, y: 1125, floor: 3, direction: "south", text: "As ruínas guardam relíquias e perigos na mesma medida." },
   { id: "captain-brann", name: "Brann", role: "Capitão do Bastião", x: 1250, y: 1305, floor: 3, direction: "west", text: "Expulse os saqueadores e a passagem voltará a ser segura." },
-  { id: "relic-merchant-ursa", name: "Ursa", role: "Mercadora de Relíquias", x: 830, y: 1270, floor: 3, direction: "east", text: "As cinzas escondem artefatos valiosos. Traga-me o que encontrar." },
+  { id: "relic-merchant-ursa", name: "Ursa", role: "Mercadora de Relíquias", x: 830, y: 1270, floor: 3, direction: "east", shop: "relics", text: "As cinzas escondem artefatos valiosos. Posso comprar seus achados e vender raridades." },
   { id: "warden-korr", name: "Korr", role: "Guarda do Portão Sul", x: 1040, y: 1435, floor: 3, direction: "north", text: "Além do portão, as muralhas já não podem proteger você." },
   { id: "oracle-nyx", name: "Nyx", role: "Oráculo Ancestral", x: 2060, y: 845, floor: 4, direction: "south", text: "O núcleo da cripta despertou. Somente os mais preparados devem prosseguir." },
   { id: "keeper-dor", name: "Dor", role: "Guardião da Cripta", x: 2270, y: 1025, floor: 4, direction: "west", text: "Os golens protegem tesouros antigos, mas cobram um preço alto." },
-  { id: "merchant-vesper", name: "Vesper", role: "Mercador Ancestral", x: 1850, y: 990, floor: 4, direction: "east", text: "Tesouros antigos exigem preparo. Escolha seus recursos com cuidado." },
+  { id: "merchant-vesper", name: "Vesper", role: "Mercador Ancestral", x: 1850, y: 990, floor: 4, direction: "east", shop: "ancestral", text: "Tesouros antigos exigem preparo. Escolha recursos fortes com cuidado." },
   { id: "warden-mor", name: "Mor", role: "Guarda do Portão Sul", x: 2060, y: 1155, floor: 4, direction: "north", text: "Este é o último abrigo antes do coração da cripta." },
 ];
+
+const SHOP_CATALOGS = {
+  starter: [
+    { itemId: "moon-herb", price: 18 },
+    { itemId: "mana-dew", price: 20 },
+    { itemId: "wooden-shield", price: 55 },
+    { itemId: "iron-sword", price: 75 },
+  ],
+  forest: [
+    { itemId: "moon-herb", price: 22 },
+    { itemId: "mana-dew", price: 24 },
+    { itemId: "oak-bow", price: 85 },
+    { itemId: "leather-armor", price: 130 },
+  ],
+  relics: [
+    { itemId: "rune-shard", price: 34 },
+    { itemId: "copper-ring", price: 145 },
+    { itemId: "bandit-dagger", price: 170 },
+    { itemId: "wisp-orb", price: 240 },
+  ],
+  ancestral: [
+    { itemId: "royal-gold-cache", price: 150 },
+    { itemId: "moon-helm", price: 310 },
+    { itemId: "alpha-claw", price: 360 },
+    { itemId: "golem-core", price: 420 },
+  ],
+};
 
 const monsters = Array.from({ length: 40 }, (_, index) => createMonster(index + 1));
 
@@ -844,6 +871,58 @@ function findItemTemplate(id) {
   return ITEM_POOL.find((item) => item.id === id) || ITEM_POOL[0];
 }
 
+function publicShopItems(npc) {
+  return (SHOP_CATALOGS[npc?.shop] || [])
+    .map((offer) => {
+      const item = findItemTemplate(offer.itemId);
+      return { ...item, price: Number(offer.price || itemSellValue(item) * 3), sellValue: itemSellValue(item) };
+    });
+}
+
+function publicNpcs() {
+  return npcs.map((npc) => ({
+    ...npc,
+    shopItems: npc.shop ? publicShopItems(npc) : [],
+  }));
+}
+
+function canTradeWithNpc(player, npc, range = 320) {
+  return player && npc
+    && !player.dead
+    && npc.shop
+    && Number(player.floor || 1) === Number(npc.floor || 1)
+    && Math.hypot(player.x - npc.x, player.y - npc.y) <= range;
+}
+
+function buyShopItem(player, npcId, itemId) {
+  const npc = npcs.find((entry) => entry.id === npcId);
+  if (!canTradeWithNpc(player, npc)) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Aproxime-se do mercador" });
+    return false;
+  }
+  const offer = (SHOP_CATALOGS[npc.shop] || []).find((entry) => entry.itemId === itemId);
+  if (!offer) return false;
+  const item = findItemTemplate(offer.itemId);
+  const price = Number(offer.price || itemSellValue(item) * 3);
+  if (Number(player.gold || 0) < price) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Ouro insuficiente" });
+    addChat("Mercado", `${player.name} não tem ouro suficiente para comprar ${item.name}.`);
+    return false;
+  }
+  const bought = addItem(player, item);
+  if (!bought) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia" });
+    addChat("Mercado", `${player.name} está com a mochila cheia.`);
+    return false;
+  }
+  player.gold -= price;
+  addHistory(player, "item-bought", `Comprou ${item.icon} ${item.name} de ${npc.name} por ${price} ouro.`, { itemId: item.id, npcId: npc.id, price });
+  addChat("Mercado", `${player.name} comprou ${item.icon} ${item.name} com ${npc.name}.`);
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `-${price} ouro` });
+  persistPlayer(player);
+  return true;
+}
+
 function rollLoot(player, monster) {
   const table = Array.isArray(monster.lootTable) && monster.lootTable.length ? monster.lootTable : ["moon-herb", "mana-dew", "rune-shard"];
   const roll = Math.random();
@@ -1285,6 +1364,10 @@ function handleCommand(player, body) {
     sellInventoryItem(player, String(body.itemUid || ""));
     return;
   }
+  if (body.type === "buyItem") {
+    buyShopItem(player, String(body.npcId || ""), String(body.itemId || ""));
+    return;
+  }
   if (body.type === "deleteItem") {
     deleteInventoryItem(player, String(body.itemUid || ""));
     return;
@@ -1414,7 +1497,7 @@ function statePayload(viewerId = "", viewerUserId = "") {
     now: Date.now(),
     world: WORLD,
     players: Array.from(players.values()).map((player) => player.id === viewerId || (viewerUserId && player.userId === viewerUserId) ? publicPlayer(player) : publicPresence(player)),
-    npcs,
+    npcs: publicNpcs(),
     monsters,
     chat,
     effects,

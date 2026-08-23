@@ -133,6 +133,7 @@
         <button type="button" data-command="inventory" title="Abrir inventário (I)"><span>🎒</span><small>I</small></button>
         <button type="button" data-command="progress" title="Abrir histórico (H)"><span>📜</span><small>H</small></button>
         <button type="button" data-command="quests" title="Abrir diário de quests (Q)"><span>❗</span><small>Q</small></button>
+        <button type="button" data-command="shop" title="Abrir loja do NPC próximo"><span>⚖️</span><small>Loja</small></button>
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
         <button type="button" data-command="settings" title="Abrir configurações"><span>⚙️</span><small>Menu</small></button>
         <button type="button" data-command="hud" title="Mostrar ou esconder painel lateral (F1)"><span>👁️</span><small>F1</small></button>
@@ -279,6 +280,22 @@
         <div id="inventory-grid"></div>
       </section>
 
+      <section id="shop-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Mercado</p>
+            <h2 id="shop-title">Loja</h2>
+          </div>
+          <span class="hint">NPC</span>
+        </div>
+        <div class="shop-wallet"><span>Seu ouro</span><strong id="shop-gold">0</strong></div>
+        <div class="shop-tabs">
+          <button type="button" class="active" data-shop-tab="buy">Comprar</button>
+          <button type="button" data-shop-tab="sell">Vender</button>
+        </div>
+        <div id="shop-list"></div>
+      </section>
+
       <section id="skillbar" class="hidden"></section>
 
       <section id="bottom-console" class="hidden">
@@ -298,7 +315,7 @@
         </section>
       </section>
     </main>
-    <script src="/game.js?v=17"></script>
+    <script src="/game.js?v=18"></script>
     <script src="/item-sprite-system.js?v=1"></script>
     <script src="/sprite-system.js?v=15"></script>
     <script src="/world-sprite-system.js?v=3"></script>

@@ -1806,6 +1806,130 @@ button.item-slot:hover {
   padding: 5px 8px;
 }
 
+#shop-panel {
+  position: absolute;
+  top: 116px;
+  right: 262px;
+  z-index: 8;
+  width: 360px;
+  max-height: calc(100vh - 210px);
+  overflow: auto;
+  border-color: rgba(214, 180, 94, 0.58);
+  background: linear-gradient(180deg, #373c3d, #242728);
+}
+
+.shop-wallet {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 6px 0 8px;
+  padding: 6px 8px;
+  border: 1px solid #16191a;
+  background: #202425;
+  color: var(--client-gold, #d9b35f);
+  font: 800 .78rem Verdana, sans-serif;
+}
+
+.shop-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.shop-tabs button {
+  min-height: 30px;
+  padding: 4px 8px;
+  font-size: .72rem;
+}
+
+.shop-tabs button.active {
+  border-color: var(--client-gold, #d9b35f);
+  color: #fff2bd;
+}
+
+#shop-list {
+  display: grid;
+  gap: 6px;
+}
+
+.shop-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 96px;
+  gap: 8px;
+  align-items: center;
+  min-height: 58px;
+  padding: 6px;
+  border: 1px solid #171a1b;
+  background: linear-gradient(180deg, #303536, #25292a);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
+}
+
+.shop-row-icon {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid #111;
+  background: #1b1f20;
+}
+
+.shop-item-icon {
+  width: 36px;
+  height: 36px;
+}
+
+.shop-row-body {
+  min-width: 0;
+}
+
+.shop-row-body strong,
+.shop-row-body span,
+.shop-row-body p {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shop-row-body strong {
+  color: #f4e3b2;
+  font: 800 .76rem Verdana, sans-serif;
+}
+
+.shop-row-body strong small {
+  color: #9fa9a9;
+  font-weight: 700;
+}
+
+.shop-row-body span {
+  margin-top: 2px;
+  color: #aeb5b2;
+  font-size: .64rem;
+  text-transform: capitalize;
+}
+
+.shop-row-body p {
+  margin: 3px 0 0;
+  color: #d1d0ca;
+  font-size: .66rem;
+}
+
+.shop-row button {
+  min-height: 31px;
+  padding: 4px 6px;
+  font-size: .66rem;
+}
+
+.shop-empty {
+  padding: 12px;
+  border: 1px solid #171a1b;
+  background: #25292a;
+  color: #c8c8c2;
+  font-size: .76rem;
+  line-height: 1.4;
+}
+
 /* Atlas modular de itens, equipamento e paper doll */
 .item-atlas-icon,
 .gold-atlas-icon {
