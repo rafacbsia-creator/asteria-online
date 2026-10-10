@@ -6,6 +6,7 @@ node_modules/
 data/*.sqlite
 data/*.sqlite-*
 data/*.json
+data/*.key
 data/backup-*/
 
 # Evidências e arquivos temporários locais.

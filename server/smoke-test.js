@@ -171,7 +171,10 @@ async function main() {
   for (let step = 0; step < 34; step += 1) {
     pvpFloor = await fetchJson("/api/input", { method: "POST", body: JSON.stringify({ id: joined.player.id, type: "input", dx: 0, dy: 1 }) });
     physicalArena = await fetchJson("/api/input", { method: "POST", body: JSON.stringify({ id: physical.player.id, type: "input", dx: 0, dy: 1 }) });
+    await new Promise(resolve => setTimeout(resolve, 80));
   }
+  pvpFloor = await fetchJson("/api/input", { method: "POST", body: JSON.stringify({ id: joined.player.id, type: "input", dx: 0, dy: 0 }) });
+  physicalArena = await fetchJson("/api/input", { method: "POST", body: JSON.stringify({ id: physical.player.id, type: "input", dx: 0, dy: 0 }) });
   if (pvpFloor.player?.inSafeArea || physicalArena.player?.inSafeArea) throw new Error("Jogadores não conseguiram sair pelo portão sul para a área PvP.");
   const hpBeforePvp = physicalArena.player.hp;
   const pvpAttack = await fetchJson("/api/input", {
@@ -239,10 +242,12 @@ async function main() {
   });
   if (!respawned.player || respawned.player.dead) throw new Error("Ressurgimento não respondeu corretamente.");
 
-  const moved = await fetchJson("/api/input", {
+  await fetchJson("/api/input", {
     method: "POST",
     body: JSON.stringify({ id: rejoined.player.id, dx: 1, dy: 0 }),
   });
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const moved = await fetchJson("/api/input", { method: "POST", body: JSON.stringify({ id: rejoined.player.id, type: "input", dx: 0, dy: 0 }) });
   if (moved.player?.direction !== "east") throw new Error("Direção visual do personagem não acompanhou o movimento.");
 
   const state = await fetchJson("/api/state");
@@ -295,6 +300,9 @@ async function main() {
 
 main().catch((error) => {
   console.error("❌ Teste rápido falhou:", error.message);
+  console.error("Destino do teste:", BASE_URL);
+  if (error.cause) console.error("Causa:", error.cause.code || error.cause.message);
+  console.error(error.stack);
   console.error("Dica: inicie o servidor com npm start antes de rodar npm run check.");
   process.exitCode = 1;
 });

@@ -2,6 +2,18 @@
 
 Protótipo inicial de RPG MMO 2D feito do zero para rodar no navegador.
 
+Requer Node.js 24 ou superior.
+
+## Validação isolada e configuração local
+
+- `npm test`: regras de movimento e segurança, sem abrir o banco do jogo.
+- `npm run check:isolated`: inicia servidor em porta livre e banco temporário, executa o smoke test e encerra o ambiente.
+- `ASTERIA_DATA_DIR`: diretório opcional para separar ambientes. Sem essa variável, continua usando `data/`.
+- A chave local é gerada em `data/session-secret.key`. Preserve esse arquivo entre reinícios e não o publique. Sessões emitidas pela chave antiga exigem novo login; personagens continuam salvos.
+- Em produção, configure `LOCAL_SESSION_SECRET` aleatório com pelo menos 32 caracteres.
+- Entregas de itens de desenvolvimento ficam desligadas. Para testes locais, exigem `ENABLE_DEV_COMMANDS=1` e `DEV_ACCOUNT` com a conta autorizada; são sempre bloqueadas em produção.
+- O movimento agora é calculado no tick do servidor, com expiração de comandos, velocidade independente do volume de mensagens e parada no destino informado. Navegação que contorna casas ainda será uma etapa posterior.
+
 ## Como rodar sem depender do Codex
 
 Use este método se o Codex fechar ao clicar em links locais.

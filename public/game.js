@@ -96,8 +96,11 @@ let shopOpen = false;
 let activeShopNpcId = "";
 let activeShopTab = "buy";
 let lastInventorySignature = "";
-let reconnectAttempts = 0;
+let refiningDustUid = null;
+let ccAtivo = false;
+let ccTargetId = null;
 let reconnectTimer = null;
+let reconnectAttempts = 0;
 let lastStateAt = Date.now();
 let missingPlayerStates = 0;
 let playerRecoveryPromise = null;
@@ -631,6 +634,15 @@ commandDock.addEventListener("click", (event) => {
   if (command === "close") closeTopGamePanel();
 });
 
+document.querySelector("#cc-macro-button")?.addEventListener("click", () => {
+  ccAtivo = !ccAtivo;
+  document.querySelector("#cc-macro-button").classList.toggle("active", ccAtivo);
+  if (!ccAtivo) {
+    clickDestination = null;
+    ccTargetId = null;
+  }
+});
+
 showSafeAreaInput.addEventListener("change", () => { settings.showSafeArea = showSafeAreaInput.checked; });
 showHudInput.addEventListener("change", () => { settings.showHud = showHudInput.checked; applyWindowVisibility(); });
 showChatInput.addEventListener("change", () => { settings.showChat = showChatInput.checked; applyWindowVisibility(); });
@@ -797,6 +809,7 @@ window.addEventListener("online", () => scheduleReconnect("Rede voltou"));
 window.addEventListener("offline", () => setConnectionStatus("Sem rede — aguardando reconexão"));
 
 window.addEventListener("keydown", (event) => {
+  if (typeof event.key !== "string") return;
   if (isAuthScreenOpen()) {
     const activeTag = document.activeElement?.tagName?.toLowerCase();
     const typing = activeTag === "input" || activeTag === "textarea" || activeTag === "select";
@@ -881,7 +894,13 @@ window.addEventListener("keydown", (event) => {
 });
 
 window.addEventListener("keyup", (event) => {
-  keys.delete(event.key.toLowerCase());
+  if (typeof event.key === "string") keys.delete(event.key.toLowerCase());
+});
+window.addEventListener("blur", () => {
+  keys.clear();
+  clickDestination = null;
+  pendingMouseSkill = null;
+  if (me && ws?.readyState === WebSocket.OPEN) send({ type: "input", dx: 0, dy: 0 });
 });
 
 heroCard.addEventListener("click", (event) => {
@@ -1071,23 +1090,25 @@ function sendInput() {
     return;
   }
   if (processPendingMouseSkill()) return;
-  if (!clickDestination) return;
+  if (!clickDestination) { send({ type: "input", dx: 0, dy: 0 }); return; }
   const distance = Math.hypot(clickDestination.x - me.x, clickDestination.y - me.y);
   if (distance <= 12) {
     clickDestination = null;
+    send({ type: "input", dx: 0, dy: 0 });
     return;
   }
   if (distance >= clickDestination.lastDistance - 0.5) {
     clickDestination.stalledSince ||= Date.now();
     if (Date.now() - clickDestination.stalledSince > 900) {
       clickDestination = null;
+      send({ type: "input", dx: 0, dy: 0 });
       return;
     }
   } else {
     clickDestination.stalledSince = 0;
   }
   clickDestination.lastDistance = distance;
-  send({ type: "input", dx: (clickDestination.x - me.x) / distance, dy: (clickDestination.y - me.y) / distance });
+  send({ type: "input", dx: (clickDestination.x - me.x) / distance, dy: (clickDestination.y - me.y) / distance, destination: { x: clickDestination.x, y: clickDestination.y } });
 }
 
 function nearestMonster(range = 220) {
@@ -1190,6 +1211,7 @@ function processPendingMouseSkill() {
   const distance = Math.hypot(point.x - me.x, point.y - me.y);
   const castDistance = Math.max(38, pendingMouseSkill.range - 12);
   if (distance <= castDistance) {
+    send({ type: "input", dx: 0, dy: 0 });
     send({
       type: "skill",
       skillId: pendingMouseSkill.skillId,
@@ -2405,9 +2427,50 @@ function ensureGameModeIntegrity() {
   }
 }
 
+function processCC() {
+  if (!ccAtivo || !me || me.dead) return;
+  const now = Date.now();
+  if (now - lastAttackAt < 800) return; 
+
+  let target = state.monsters.find(m => m.id === ccTargetId && !m.dead && m.floor === me.floor);
+  if (!target) {
+    let closest = null;
+    let minDist = 400;
+    state.monsters.forEach(m => {
+      if (m.dead || m.floor !== me.floor) return;
+      const d = Math.hypot(m.x - me.x, m.y - me.y);
+      if (d < minDist) {
+        minDist = d;
+        closest = m;
+      }
+    });
+    target = closest;
+    if (target) ccTargetId = target.id;
+  }
+
+  if (target) {
+    const dist = Math.hypot(target.x - me.x, target.y - me.y);
+    if (dist > 80) { 
+      clickDestination = { x: target.x, y: target.y };
+      const angle = Math.atan2(target.y - me.y, target.x - me.x);
+      send({ type: "move", x: Math.round(target.x - Math.cos(angle) * 40), y: Math.round(target.y - Math.sin(angle) * 40) });
+    } else {
+      clickDestination = null;
+      if (now - lastAttackAt > 850) { 
+        send({ type: "attack", attackId: target.id });
+        lastAttackAt = now;
+      }
+    }
+  } else {
+    ccTargetId = null;
+    clickDestination = null;
+  }
+}
+
 function loop() {
   try {
     ensureGameModeIntegrity();
+    processCC();
     drawWorld();
   } catch (error) {
     console.error("Loop de renderização falhou", error);
@@ -2488,6 +2551,42 @@ function drawEquipmentVisual(player, x, y) {
     ctx.strokeStyle = "rgba(255,255,255,0.65)";
     ctx.lineWidth = 1;
     ctx.stroke();
+  } else if (weapon?.id === "fire-sword") {
+    ctx.strokeStyle = "#cc0000";
+    ctx.lineWidth = 8;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x + 15, y + 13);
+    ctx.lineTo(x + 35, y - 21);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#ff3300";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 15, y + 13);
+    ctx.lineTo(x + 35, y - 21);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 15, y + 13);
+    ctx.lineTo(x + 35, y - 21);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#1a0000";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x + 10, y + 12);
+    ctx.lineTo(x + 23, y + 5);
+    ctx.stroke();
+
+    const tick = Date.now() / 150;
+    ctx.fillStyle = "#ff1100";
+    ctx.beginPath();
+    ctx.arc(x + 25 + Math.sin(tick) * 4, y - 8 + Math.cos(tick) * 3, 2, 0, Math.PI * 2);
+    ctx.arc(x + 30 + Math.sin(tick * 1.5) * 5, y - 18 + Math.cos(tick * 1.2) * 4, 1.5, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     ctx.strokeStyle = weapon ? "#e8edf0" : "#c1c8ce";
     ctx.lineWidth = 4;
@@ -2540,8 +2639,100 @@ function drawPlayer(player) {
   };
   const pal = classPalette[player.className] || classPalette.Guardião;
   const armor = player.equipment?.peitoral;
+  const mount = player.equipment?.montaria;
+  if (mount) {
+    const mountType = mount.id.split('-')[1] || "pig";
+    const mountColors = { pig: "#db7fa8", horse: "#754a2a", fenrir: "#34363a" };
+    const mountColor = mountColors[mountType] || "#999";
+    
+    drawSpriteShadow(p.x, p.y + 4, 34, 12);
+    
+    ctx.fillStyle = mountColor;
+    
+    if (mountType === "fenrir") {
+      // Corpo de lobo
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 6 + bodyBob, 26, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#111";
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-  drawSpriteShadow(p.x, p.y, 23, 8);
+      // Cauda peluda
+      const tailX = player.direction === "west" ? 24 : (player.direction === "east" ? -24 : (player.direction === "north" ? 14 : -14));
+      ctx.beginPath();
+      ctx.ellipse(p.x + tailX, p.y + 2 + bodyBob - legSwing, 10, 5, player.direction === "east" ? 0.5 : -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Patas
+      drawPixelLimb(p.x - 14, p.y + 14 + bodyBob, p.x - 14, p.y + 26 + legSwing, mountColor, 5);
+      drawPixelLimb(p.x + 14, p.y + 14 + bodyBob, p.x + 14, p.y + 26 - legSwing, mountColor, 5);
+
+      // Cabeça do Lobo
+      const headX = player.direction === "west" ? -26 : (player.direction === "east" ? 26 : (player.direction === "south" ? -10 : 10));
+      const headY = player.direction === "north" ? -16 : (player.direction === "south" ? 14 : -4);
+      
+      // Base da cabeça
+      ctx.beginPath();
+      ctx.arc(p.x + headX, p.y + headY + bodyBob, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Focinho
+      const snoutDir = player.direction === "west" ? -8 : (player.direction === "east" ? 8 : (player.direction === "south" ? -4 : 4));
+      ctx.beginPath();
+      ctx.ellipse(p.x + headX + snoutDir, p.y + headY + bodyBob + 2, 7, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Orelhas pontudas
+      ctx.beginPath();
+      ctx.moveTo(p.x + headX - 5, p.y + headY + bodyBob - 8);
+      ctx.lineTo(p.x + headX - 8, p.y + headY + bodyBob - 16);
+      ctx.lineTo(p.x + headX + 1, p.y + headY + bodyBob - 9);
+      ctx.fill();
+      ctx.stroke();
+      
+      ctx.beginPath();
+      ctx.moveTo(p.x + headX + 5, p.y + headY + bodyBob - 8);
+      ctx.lineTo(p.x + headX + 8, p.y + headY + bodyBob - 16);
+      ctx.lineTo(p.x + headX - 1, p.y + headY + bodyBob - 9);
+      ctx.fill();
+      ctx.stroke();
+      
+      ctx.fillStyle = "#f00";
+      ctx.beginPath();
+      ctx.arc(p.x + headX + (headX > 0 ? 4 : (headX < 0 ? -4 : 4)), p.y + headY + bodyBob - 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+    } else {
+      roundRect(p.x - 22, p.y - 4 + bodyBob, 44, 22, 10);
+      ctx.fill();
+      ctx.strokeStyle = "#111";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      
+      drawPixelLimb(p.x - 14, p.y + 14 + bodyBob, p.x - 14, p.y + 26 + legSwing, mountColor, 6);
+      drawPixelLimb(p.x + 14, p.y + 14 + bodyBob, p.x + 14, p.y + 26 - legSwing, mountColor, 6);
+      
+      ctx.beginPath();
+      const headX = player.direction === "west" ? -24 : (player.direction === "east" ? 24 : (player.direction === "south" ? -12 : 12));
+      const headY = player.direction === "north" ? -14 : (player.direction === "south" ? 12 : -2);
+      ctx.arc(p.x + headX, p.y + headY + bodyBob, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      
+      ctx.fillStyle = mountType === "fenrir" ? "#f00" : "#000";
+      ctx.beginPath();
+      ctx.arc(p.x + headX + (headX > 0 ? 4 : (headX < 0 ? -4 : 4)), p.y + headY + bodyBob - 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    baseY -= 14; // Levanta o personagem
+  } else {
+    drawSpriteShadow(p.x, p.y, 23, 8);
+  }
 
   // Todo o corpo compartilha a mesma âncora; apenas as extremidades alternam o passo.
   drawPixelLimb(p.x - 6, baseY + 7, p.x - 14, baseY + 24 + legSwing, pal.pants, 7);

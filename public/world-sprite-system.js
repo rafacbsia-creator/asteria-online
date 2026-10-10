@@ -146,7 +146,7 @@
     if (!isBuilding && (!cell || !decorAtlas.complete || !decorAtlas.naturalWidth)) return baseDrawDecor(item);
     if (isBuilding && (!buildingAtlas.complete || !buildingAtlas.naturalWidth)) return;
     if (!item.city && ["tree", "stone", "crystal"].includes(item.type) && world?.safeArea) {
-      const area = world.safeArea;
+      const area = activeSettlement() || world.safeArea;
       const insideTown = area.width
         ? Math.abs(item.x - area.x) <= area.width / 2 + 85 && Math.abs(item.y - area.y) <= area.height / 2 + 85
         : Math.hypot(item.x - area.x, item.y - area.y) < Number(area.radius || 190) + 105;

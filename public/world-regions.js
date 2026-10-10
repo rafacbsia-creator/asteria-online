@@ -1,0 +1,26 @@
+(function (root) {
+  const themes = [
+    { ground: '#163c29', road: '#756044', names: ['Prados da Patrulha', 'Bosque dos Lobos', 'Acampamento Selvagem'], kinds: ['boar', 'wolf'], level: 1 },
+    { ground: '#20392c', road: '#686043', names: ['Trilha das Raízes', 'Bosque das Teias', 'Refúgio dos Saqueadores'], kinds: ['wolf', 'spider', 'bandit'], level: 8 },
+    { ground: '#353430', road: '#66605a', names: ['Estrada das Cinzas', 'Ruínas Esquecidas', 'Santuário dos Ecos'], kinds: ['spider', 'bandit', 'wisp'], level: 16 },
+    { ground: '#272637', road: '#58526b', names: ['Passagem Sombria', 'Jardim dos Espíritos', 'Câmara dos Guardiões'], kinds: ['bandit', 'wisp', 'golem'], level: 24 },
+  ];
+  function regions(floor) {
+    const theme = themes[floor - 1] || themes[0];
+    return [{ x: 1050, y: 2250 }, { x: 2700, y: 2450 }, { x: 4000, y: 1300 }].map((p, i) => ({
+      ...p, id: `floor-${floor}-region-${i + 1}`, name: theme.names[i], radius: 420,
+      level: theme.level + i * 4, scale: 1 + i * 0.2,
+      kinds: i === 0 ? [theme.kinds[0]] : [theme.kinds[Math.min(i, theme.kinds.length - 1)]],
+    }));
+  }
+  function roads(city, areas) {
+    const gate = { x: city.x, y: city.y + city.height / 2 };
+    const junction = { x: city.x, y: 1850 };
+    return [[gate, junction, { x: areas[0].x, y: 1850 }, areas[0]],
+      [junction, { x: areas[1].x, y: 1850 }, areas[1]],
+      [{ x: areas[1].x, y: 1850 }, { x: 4000, y: 1850 }, areas[2]]];
+  }
+  const api = { width: 4800, height: 3200, themes, regions, roads };
+  if (typeof module !== 'undefined') module.exports = api;
+  else root.ASTERIA_REGIONS = api;
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
@@ -135,6 +135,7 @@
         <button type="button" data-command="quests" title="Abrir diário de quests (Q)"><span>❗</span><small>Q</small></button>
         <button type="button" data-command="shop" title="Abrir loja do NPC próximo"><span>⚖️</span><small>Loja</small></button>
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
+        <button type="button" id="cc-macro-button" title="Ligar/Desligar Macro (X)"><span>🤖</span><small>X</small></button>
         <button type="button" data-command="settings" title="Abrir configurações"><span>⚙️</span><small>Menu</small></button>
         <button type="button" data-command="hud" title="Mostrar ou esconder painel lateral (F1)"><span>👁️</span><small>F1</small></button>
         <button type="button" data-command="close" title="Fechar janela aberta (Esc)"><span>↩️</span><small>Esc</small></button>
@@ -264,6 +265,7 @@
             <div class="equip-slot" data-slot="cabeca">Elmo</div>
             <div class="equip-slot" data-slot="arma">Arma</div>
             <div class="equip-slot" data-slot="anel">Anel</div>
+            <div class="equip-slot" data-slot="montaria">Montaria</div>
           </div>
           <div class="paper-doll">
             <div class="paper-head"></div>
@@ -315,15 +317,12 @@
         </section>
       </section>
     </main>
-    <script src="/game.js?v=19"></script>
+    <script src="/world-regions.js?v=1"></script>
+    <script src="/game.js?v=7"></script>
     <script src="/item-sprite-system.js?v=1"></script>
-    <script src="/sprite-system.js?v=15"></script>
+    <script src="/sprite-system.js?v=16"></script>
     <script src="/world-sprite-system.js?v=3"></script>
-  </body>
-</html>
-
-
-
+    <script src="/map-expansion.js?v=1"></script>
 
 
 
