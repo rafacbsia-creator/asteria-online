@@ -20,7 +20,16 @@
       [junction, { x: areas[1].x, y: 1850 }, areas[1]],
       [{ x: areas[1].x, y: 1850 }, { x: 4000, y: 1850 }, areas[2]]];
   }
-  const api = { width: 4800, height: 3200, themes, regions, roads };
+  function settlementBuildings(city) {
+    if (!city) return [];
+    return [
+      { id: 'temple', x: city.x - 75, y: city.y - 200, width: 150, height: 75 },
+      { id: 'market', x: city.x - 380, y: city.y - 75, width: 150, height: 75 },
+      { id: 'forge', x: city.x + 230, y: city.y - 65, width: 150, height: 75 },
+      { id: 'wagon', x: city.x - 395, y: city.y + 95, width: 80, height: 45 },
+    ];
+  }
+  const api = { width: 4800, height: 3200, themes, regions, roads, settlementBuildings };
   if (typeof module !== 'undefined') module.exports = api;
   else root.ASTERIA_REGIONS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

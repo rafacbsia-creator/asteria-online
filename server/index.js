@@ -1211,12 +1211,23 @@ function citadelWallRects(floor = 1) {
   ];
 }
 
-function collidesWithCitadelWall(x, y, floor = 1, radius = 14) {
-  return citadelWallRects(floor).some((wall) => x + radius > wall.x
+function settlementBuildingRects(floor = 1) {
+  const settlement = floorConfig(floor).settlement;
+  return mapRegions.settlementBuildings(settlement);
+}
+
+function worldColliders(floor = 1) {
+  return citadelWallRects(floor).concat(settlementBuildingRects(floor));
+}
+
+function collidesWithWorld(x, y, floor = 1, radius = 14) {
+  return worldColliders(floor).some((wall) => x + radius > wall.x
     && x - radius < wall.x + wall.width
     && y + radius > wall.y
     && y - radius < wall.y + wall.height);
 }
+
+const collidesWithCitadelWall = collidesWithWorld;
 
 function consumeInventoryItem(player, item) {
   if (!item) return;
@@ -1554,8 +1565,10 @@ function tickWorld() {
     }
 
     const speed = nearest && nearest.dist < 260 ? 1.75 : 1.05;
-    monster.x = clamp(monster.x + Math.cos(monster.dir) * speed, 120, WORLD.width - 120);
-    monster.y = clamp(monster.y + Math.sin(monster.dir) * speed, 120, WORLD.height - 120);
+    const targetMx = clamp(monster.x + Math.cos(monster.dir) * speed, 120, WORLD.width - 120);
+    const targetMy = clamp(monster.y + Math.sin(monster.dir) * speed, 120, WORLD.height - 120);
+    if (!collidesWithWorld(targetMx, monster.y, monster.floor, 18)) monster.x = targetMx;
+    if (!collidesWithWorld(monster.x, targetMy, monster.floor, 18)) monster.y = targetMy;
     if (insideSafeBounds(monster, 170)) {
       const area = Number(monster.floor || 1) === 1 ? WORLD.safeArea : floorConfig(monster.floor || 1).settlement;
       const left = area.x - area.width / 2 - 170;

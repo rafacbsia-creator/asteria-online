@@ -99,6 +99,7 @@ let lastInventorySignature = "";
 let refiningDustUid = null;
 let ccAtivo = false;
 let ccTargetId = null;
+let combatTargetId = null;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
 let lastStateAt = Date.now();
@@ -855,6 +856,7 @@ window.addEventListener("keydown", (event) => {
     if (!deathPanel.classList.contains("hidden")) return;
     chatInput.blur();
     closeTopGamePanel();
+    combatTargetId = null;
     return;
   }
   if (document.activeElement === chatInput) return;
@@ -1058,6 +1060,14 @@ canvas.addEventListener("mousedown", (event) => {
     canvas.focus();
     return;
   }
+  const clickedTarget = targetAtPoint(point, 42);
+  if (clickedTarget) {
+    combatTargetId = clickedTarget.id;
+    clickDestination = null;
+    pendingMouseSkill = null;
+    canvas.focus();
+    return;
+  }
   pendingMouseSkill = null;
   clickDestination = { ...point, setAt: Date.now(), lastDistance: Infinity, stalledSince: 0 };
   canvas.focus();
@@ -1140,10 +1150,26 @@ function nearestCombatTarget(range = 220) {
   return pvpDistance <= monsterDistance ? pvpTarget : monsterTarget;
 }
 
+function getActiveTarget() {
+  if (!combatTargetId || !me || me.dead) return null;
+  const candidates = [
+    ...(state.monsters || []),
+    ...(state.players || []),
+  ];
+  const target = candidates.find(
+    (item) => item.id === combatTargetId && !item.dead && item.hp > 0 && Number(item.floor || 1) === Number(me.floor || 1)
+  );
+  if (!target) {
+    combatTargetId = null;
+    return null;
+  }
+  return target;
+}
+
 function attackNearest() {
   if (!me || me.dead || Date.now() - lastAttackAt < 280) return;
   lastAttackAt = Date.now();
-  const target = nearestCombatTarget(220);
+  const target = getActiveTarget() || nearestCombatTarget(220);
   send({ type: "attack", attackId: target?.id });
 }
 
@@ -1151,7 +1177,7 @@ function useSkill(key) {
   if (me?.dead) return;
   const skill = me?.skills?.find((item) => item.key === key);
   if (!skill) return;
-  const target = skill.type === "self" ? null : nearestCombatTarget(skill.range || 220);
+  const target = skill.type === "self" ? null : (getActiveTarget() || nearestCombatTarget(skill.range || 220));
   send({ type: "skill", skillId: skill.id, targetId: target?.id });
 }
 
@@ -2419,7 +2445,34 @@ function drawPlayer(player) {
     ctx.stroke();
   }
 
+  if (player.id === combatTargetId) drawTargetBox(p.x, baseY, 1.15);
   drawName(p.x, baseY - 50, `${player.name} Nv.${player.level}`, isMe ? "#38ff52" : "#45e45d");
+}
+
+function drawTargetBox(x, y, scale = 1) {
+  const size = Math.round(28 * scale);
+  const arm = Math.round(9 * scale);
+  const pulse = Math.sin(performance.now() / 140) * 2;
+  const s = size + pulse;
+  ctx.save();
+  ctx.strokeStyle = "#ff2222";
+  ctx.lineWidth = 2.5;
+  ctx.lineCap = "square";
+  ctx.beginPath();
+  ctx.moveTo(x - s, y - s + arm);
+  ctx.lineTo(x - s, y - s);
+  ctx.lineTo(x - s + arm, y - s);
+  ctx.moveTo(x + s - arm, y - s);
+  ctx.lineTo(x + s, y - s);
+  ctx.lineTo(x + s, y - s + arm);
+  ctx.moveTo(x + s, y + s - arm);
+  ctx.lineTo(x + s, y + s);
+  ctx.lineTo(x + s - arm, y + s);
+  ctx.moveTo(x - s + arm, y + s);
+  ctx.lineTo(x - s, y + s);
+  ctx.lineTo(x - s, y + s - arm);
+  ctx.stroke();
+  ctx.restore();
 }
 
 function drawMonster(monster) {
@@ -2548,7 +2601,9 @@ function drawMonster(monster) {
   ctx.fillStyle = monster.elite ? "#ffd36f" : "#ff7777";
   ctx.fillRect(p.x - 24, p.y - 36, 48 * (monster.hp / monster.maxHp), 6);
   const closeToPlayer = me && Math.hypot(monster.x - me.x, monster.y - me.y) < 170;
-  if (monster.elite || closeToPlayer) drawName(p.x, p.y - 45, monster.type, monster.elite ? "#ffe7a2" : "#ffc6c6");
+  const isTarget = monster.id === combatTargetId;
+  if (isTarget) drawTargetBox(p.x, p.y, scale);
+  if (monster.elite || closeToPlayer || isTarget) drawName(p.x, p.y - 45, monster.type, isTarget ? "#ff3333" : (monster.elite ? "#ffe7a2" : "#ffc6c6"));
 }
 
 function drawEffectUnder(effect) {
@@ -2691,10 +2746,41 @@ function processCC() {
   }
 }
 
+function processCombatTarget() {
+  if (ccAtivo) return;
+  const target = getActiveTarget();
+  if (!target) return;
+
+  const now = Date.now();
+  const isRanged = me.className === "Patrulheiro" || me.className === "Arcanista";
+  const attackRange = isRanged ? 150 : 85;
+  const dist = Math.hypot(target.x - me.x, target.y - me.y);
+
+  const { dx, dy } = movementVector();
+  if (!dx && !dy && !clickDestination) {
+    if (dist > attackRange) {
+      send({
+        type: "input",
+        dx: (target.x - me.x) / dist,
+        dy: (target.y - me.y) / dist,
+        destination: { x: target.x, y: target.y },
+      });
+    } else {
+      send({ type: "input", dx: 0, dy: 0 });
+    }
+  }
+
+  if (dist <= attackRange && now - lastAttackAt > 850) {
+    send({ type: "attack", attackId: target.id });
+    lastAttackAt = now;
+  }
+}
+
 function loop() {
   try {
     ensureGameModeIntegrity();
     processCC();
+    processCombatTarget();
     drawWorld();
   } catch (error) {
     console.error("Loop de renderização falhou", error);
