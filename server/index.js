@@ -109,25 +109,25 @@ const CLASS_CONFIG = {
 };
 
 const ITEM_POOL = [
-  { id: "moon-herb", name: "Erva Lunar", icon: "\u{1F33F}", rarity: "comum", kind: "consum?vel", heal: 28, usable: true, text: "Clique para restaurar 28 de vida." },
-  { id: "mana-dew", name: "Orvalho de Mana", icon: "\u{1F4A7}", rarity: "comum", kind: "consum?vel", manaHeal: 24, usable: true, text: "Clique para restaurar 24 de mana." },
-  { id: "rune-shard", name: "Fragmento R?nico", icon: "\u{1F537}", rarity: "comum", kind: "material", shield: 8, usable: true, text: "Clique para converter em escudo r?nico." },
-  { id: "boar-tusk", name: "Presa R?nica", icon: "\u{1F9B7}", rarity: "incomum", kind: "trof?u", shield: 14, usable: true, text: "Clique para esmagar e ganhar escudo tempor?rio." },
-  { id: "iron-sword", name: "Espada de Ferro", icon: "\u{1F5E1}\uFE0F", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 3, usable: true, bonus: "+3 dano", text: "Clique para equipar na m?o principal." },
-  { id: "oak-bow", name: "Arco de Carvalho", icon: "\u{1F3F9}", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 2, usable: true, bonus: "+2 dano", text: "Clique para equipar como arma ? dist?ncia." },
+  { id: "moon-herb", name: "Erva Lunar", icon: "\u{1F33F}", rarity: "comum", kind: "consumível", heal: 28, usable: true, text: "Clique para restaurar 28 de vida." },
+  { id: "mana-dew", name: "Orvalho de Mana", icon: "\u{1F4A7}", rarity: "comum", kind: "consumível", manaHeal: 24, usable: true, text: "Clique para restaurar 24 de mana." },
+  { id: "rune-shard", name: "Fragmento Rúnico", icon: "\u{1F537}", rarity: "comum", kind: "material", shield: 8, usable: true, text: "Clique para converter em escudo rúnico." },
+  { id: "boar-tusk", name: "Presa Rúnica", icon: "\u{1F9B7}", rarity: "incomum", kind: "troféu", shield: 14, usable: true, text: "Clique para esmagar e ganhar escudo temporário." },
+  { id: "iron-sword", name: "Espada de Ferro", icon: "\u{1F5E1}\uFE0F", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 3, usable: true, bonus: "+3 dano", text: "Clique para equipar na mão principal." },
+  { id: "oak-bow", name: "Arco de Carvalho", icon: "\u{1F3F9}", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 2, usable: true, bonus: "+2 dano", text: "Clique para equipar como arma à distância." },
   { id: "apprentice-staff", name: "Cajado de Aprendiz", icon: "\u{1FA84}", rarity: "incomum", kind: "equipamento", equipSlot: "arma", damageBonus: 2, manaBonus: 12, usable: true, bonus: "+2 dano, +12 mana", text: "Clique para equipar como foco arcano." },
-  { id: "wooden-shield", name: "Escudo de Madeira", icon: "\u{1F6E1}\uFE0F", rarity: "incomum", kind: "equipamento", equipSlot: "escudo", shieldBonus: 10, usable: true, bonus: "+10 escudo", text: "Clique para equipar na m?o secund?ria." },
+  { id: "wooden-shield", name: "Escudo de Madeira", icon: "\u{1F6E1}\uFE0F", rarity: "incomum", kind: "equipamento", equipSlot: "escudo", shieldBonus: 10, usable: true, bonus: "+10 escudo", text: "Clique para equipar na mão secundária." },
   { id: "leather-armor", name: "Armadura de Couro", icon: "\u{1F94B}", rarity: "raro", kind: "equipamento", equipSlot: "peitoral", maxHpBonus: 20, usable: true, bonus: "+20 vida", text: "Clique para vestir." },
   { id: "copper-ring", name: "Anel de Cobre Antigo", icon: "\u{1F48D}", rarity: "raro", kind: "equipamento", equipSlot: "anel", damageBonus: 1, manaBonus: 8, usable: true, bonus: "+1 dano, +8 mana", text: "Clique para equipar. Concede dano e mana." },
-  { id: "moon-helm", name: "Elmo Lunar", icon: "\u26D1\uFE0F", rarity: "?pico", kind: "equipamento", equipSlot: "cabeca", maxHpBonus: 30, shieldBonus: 16, usable: true, bonus: "+30 vida, +16 escudo", text: "Clique para equipar na cabe?a." },
-  { id: "alpha-claw", name: "Garra do Alfa", icon: "\u{1F9FF}", rarity: "?pico", kind: "equipamento", equipSlot: "amuleto", damageBonus: 4, maxHpBonus: 15, usable: true, bonus: "+4 dano, +15 vida", text: "Clique para equipar como amuleto." },
+  { id: "moon-helm", name: "Elmo Lunar", icon: "\u26D1\uFE0F", rarity: "épico", kind: "equipamento", equipSlot: "cabeca", maxHpBonus: 30, shieldBonus: 16, usable: true, bonus: "+30 vida, +16 escudo", text: "Clique para equipar na cabeça." },
+  { id: "alpha-claw", name: "Garra do Alfa", icon: "\u{1F9FF}", rarity: "épico", kind: "equipamento", equipSlot: "amuleto", damageBonus: 4, maxHpBonus: 15, usable: true, bonus: "+4 dano, +15 vida", text: "Clique para equipar como amuleto." },
   { id: "small-gold-pouch", name: "Bolsa de Moedas", icon: "\u{1F45B}", rarity: "comum", kind: "tesouro", goldValue: 12, usable: true, text: "Clique para abrir e receber ouro." },
-  { id: "wolf-pelt", name: "Pele de Lobo", icon: "\u{1F9E5}", rarity: "comum", kind: "material", shield: 10, usable: true, text: "Clique para improvisar prote??o." },
+  { id: "wolf-pelt", name: "Pele de Lobo", icon: "\u{1F9E5}", rarity: "comum", kind: "material", shield: 10, usable: true, text: "Clique para improvisar proteção." },
   { id: "spider-silk", name: "Seda Sombria", icon: "\u{1F578}\uFE0F", rarity: "incomum", kind: "material", manaHeal: 16, usable: true, text: "Clique para canalizar energia arcana." },
-  { id: "bandit-dagger", name: "Adaga do Saqueador", icon: "\u{1F5E1}\uFE0F", rarity: "raro", kind: "equipamento", equipSlot: "arma", damageBonus: 5, usable: true, bonus: "+5 dano", text: "Clique para equipar uma l?mina r?pida." },
-  { id: "wisp-orb", name: "Orbe de Fogo-F?tuo", icon: "\u{1F535}", rarity: "raro", kind: "equipamento", equipSlot: "amuleto", manaBonus: 18, damageBonus: 2, usable: true, bonus: "+18 mana, +2 dano", text: "Clique para equipar como amuleto arcano." },
-  { id: "golem-core", name: "N?cleo de Golem", icon: "\u{1FAA8}", rarity: "?pico", kind: "equipamento", equipSlot: "peitoral", maxHpBonus: 35, shieldBonus: 24, usable: true, bonus: "+35 vida, +24 escudo", text: "Clique para vestir uma armadura pesada." },
-  { id: "royal-gold-cache", name: "Tesouro Antigo", icon: "\u{1F4B0}", rarity: "?pico", kind: "tesouro", goldValue: 60, usable: true, text: "Clique para abrir e receber bastante ouro." },
+  { id: "bandit-dagger", name: "Adaga do Saqueador", icon: "\u{1F5E1}\uFE0F", rarity: "raro", kind: "equipamento", equipSlot: "arma", damageBonus: 5, usable: true, bonus: "+5 dano", text: "Clique para equipar uma lâmina rápida." },
+  { id: "wisp-orb", name: "Orbe de Fogo-Fátuo", icon: "\u{1F535}", rarity: "raro", kind: "equipamento", equipSlot: "amuleto", manaBonus: 18, damageBonus: 2, usable: true, bonus: "+18 mana, +2 dano", text: "Clique para equipar como amuleto arcano." },
+  { id: "golem-core", name: "Núcleo de Golem", icon: "\u{1FAA8}", rarity: "épico", kind: "equipamento", equipSlot: "peitoral", maxHpBonus: 35, shieldBonus: 24, usable: true, bonus: "+35 vida, +24 escudo", text: "Clique para vestir uma armadura pesada." },
+  { id: "royal-gold-cache", name: "Tesouro Antigo", icon: "\u{1F4B0}", rarity: "épico", kind: "tesouro", goldValue: 60, usable: true, text: "Clique para abrir e receber bastante ouro." },
   { id: "oriharukon-dust", name: "Poeira de Oriharucon", icon: "✨", rarity: "raro", kind: "refinação", maxRefine: 6, usable: true, text: "Refina itens até +6. Clique, depois clique no equipamento." },
   { id: "lac-dust", name: "Poeira de Lác", icon: "🌟", rarity: "épico", kind: "refinação", maxRefine: 9, usable: true, text: "Refina itens até +9. Clique, depois clique no equipamento." },
   { id: "fire-sword", name: "Espada de Fogo", icon: "🔥", rarity: "lendário", kind: "equipamento", equipSlot: "arma", damageBonus: 15, usable: true, bonus: "+15 dano", text: "Uma lâmina forjada nas chamas primordiais." },
@@ -1225,7 +1225,7 @@ function consumeInventoryItem(player, item) {
 }
 
 function itemSellValue(item) {
-  const rarityValue = { comum: 4, incomum: 10, raro: 25, "épico": 60, "?pico": 60 }[item?.rarity] || 3;
+  const rarityValue = { comum: 4, incomum: 10, raro: 25, "épico": 60, "lendário": 150 }[item?.rarity] || 3;
   const equipmentValue = Number(item?.damageBonus || 0) * 4 + Number(item?.maxHpBonus || 0) + Number(item?.manaBonus || 0) + Number(item?.shieldBonus || 0);
   return Math.max(1, Math.round(rarityValue + equipmentValue + Number(item?.goldValue || 0) * 0.5));
 }
@@ -1587,13 +1587,17 @@ function tickWorld() {
 }
 
 function statePayload(viewerId = "", viewerUserId = "") {
+  const viewer = players.get(viewerId);
+  const relevantMonsters = viewer
+    ? monsters.filter((monster) => Number(monster.floor || 1) === Number(viewer.floor || 1))
+    : monsters;
   return {
     type: "state",
     now: Date.now(),
     world: WORLD,
     players: Array.from(players.values()).map((player) => player.id === viewerId || (viewerUserId && player.userId === viewerUserId) ? publicPlayer(player) : publicPresence(player)),
     npcs: publicNpcs(),
-    monsters,
+    monsters: relevantMonsters,
     chat,
     effects,
   };
@@ -1794,7 +1798,11 @@ async function acceptWebSocket(req, socket) {
   sendWs(socket, JSON.stringify(statePayload(socket.playerId, socket.userId)));
 
   socket.on("data", (buffer) => {
-    const parsed = parseWsFrames(Buffer.concat([socket.frameBuffer, buffer]));
+    if (socket.frameBuffer.length + buffer.length > 256 * 1024) {
+      socket.destroy();
+      return;
+    }
+    const parsed = parseWsFrames(Buffer.concat([socket.frameBuffer, buffer]), socket);
     socket.frameBuffer = parsed.remainder;
     for (const message of parsed.messages) {
       try {
@@ -1810,7 +1818,7 @@ async function acceptWebSocket(req, socket) {
   socket.on("error", () => sockets.delete(socket));
 }
 
-function parseWsFrames(buffer) {
+function parseWsFrames(buffer, socket = null) {
   const messages = [];
   let offset = 0;
   while (offset + 2 <= buffer.length) {
@@ -1835,29 +1843,39 @@ function parseWsFrames(buffer) {
     if (masked) {
       for (let index = 0; index < payload.length; index += 1) payload[index] ^= mask[index % 4];
     }
-    if (opcode === 0x1) messages.push(payload.toString("utf8"));
+    if (opcode === 0x1) {
+      messages.push(payload.toString("utf8"));
+    } else if (opcode === 0x8 && socket && !socket.destroyed) {
+      socket.destroy();
+    } else if (opcode === 0x9 && socket && !socket.destroyed) {
+      sendWsRaw(socket, 0x8a, payload);
+    }
     offset = cursor + length;
   }
   return { messages, remainder: buffer.subarray(offset) };
 }
 
-function sendWs(socket, data) {
-  const payload = Buffer.from(data);
+function sendWsRaw(socket, opcode, payload) {
+  if (!socket || socket.destroyed) return;
   let header;
   if (payload.length < 126) {
-    header = Buffer.from([0x81, payload.length]);
+    header = Buffer.from([opcode, payload.length]);
   } else if (payload.length < 65536) {
     header = Buffer.alloc(4);
-    header[0] = 0x81;
+    header[0] = opcode;
     header[1] = 126;
     header.writeUInt16BE(payload.length, 2);
   } else {
     header = Buffer.alloc(10);
-    header[0] = 0x81;
+    header[0] = opcode;
     header[1] = 127;
     header.writeBigUInt64BE(BigInt(payload.length), 2);
   }
   socket.write(Buffer.concat([header, payload]));
+}
+
+function sendWs(socket, data) {
+  sendWsRaw(socket, 0x81, Buffer.from(data));
 }
 
 server.on("upgrade", (req, socket) => {

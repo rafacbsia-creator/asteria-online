@@ -2090,417 +2090,6 @@ function drawEquipmentVisual(player, x, y) {
   const shield = equipment.escudo;
   const helm = equipment.cabeca;
   const amulet = equipment.amuleto;
-
-  if (shield || player.className === "Guardião") {
-    ctx.fillStyle = shield ? "#8a6a32" : "#6e7e91";
-    ctx.strokeStyle = "#d8d0c4";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x - 31, y - 6);
-    ctx.lineTo(x - 18, y - 13);
-    ctx.lineTo(x - 15, y + 11);
-    ctx.lineTo(x - 29, y + 20);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "rgba(255,255,255,0.22)";
-    ctx.fillRect(x - 24, y - 5, 4, 14);
-  }
-
-  if (weapon?.id === "oak-bow" || player.className === "Patrulheiro") {
-    ctx.strokeStyle = "#d9b06d";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(x + 25, y, 17, -1.25, 1.25);
-    ctx.stroke();
-    ctx.strokeStyle = "#fff1b8";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x + 25, y - 15);
-    ctx.lineTo(x + 25, y + 15);
-    ctx.stroke();
-  } else if (weapon?.id === "apprentice-staff" || player.className === "Arcanista") {
-    ctx.strokeStyle = "#7b5730";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(x + 23, y + 8);
-    ctx.lineTo(x + 33, y - 25);
-    ctx.stroke();
-    ctx.fillStyle = weapon ? "#7de7ff" : "#b58cff";
-    ctx.beginPath();
-    ctx.arc(x + 34, y - 30, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.55)";
-    ctx.stroke();
-  } else {
-    ctx.strokeStyle = weapon ? "#d7dce2" : "#c6ccd2";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(x + 19, y + 11);
-    ctx.lineTo(x + 35, y - 17);
-    ctx.stroke();
-    ctx.strokeStyle = "#4c3420";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(x + 17, y + 14);
-    ctx.lineTo(x + 23, y + 5);
-    ctx.stroke();
-  }
-
-  if (helm) {
-    ctx.fillStyle = "#9aa6ad";
-    ctx.beginPath();
-    ctx.arc(x, y - 29, 11, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = "#e4edf0";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
-  if (amulet) {
-    ctx.fillStyle = "#7de7ff";
-    ctx.beginPath();
-    ctx.arc(x, y - 5, 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
-
-function drawPlayer(player) {
-  const p = toScreen(player);
-  const style = classStyles[player.className] || classStyles.Guardião;
-  const isMe = player.id === me?.id;
-  const tick = state.now || Date.now();
-  const bob = Math.sin(tick / 170 + player.x * 0.018) * 1.4;
-  const skin = "#e6b083";
-  const hair = player.className === "Patrulheiro" ? "#263f2d" : player.className === "Arcanista" ? "#2c2557" : player.className === "Clérigo" ? "#e8dfbd" : "#ffd447";
-  const pants = player.className === "Clérigo" ? "#e2d9c5" : "#29313b";
-  const trim = player.equipment?.peitoral ? "#d3b461" : style.accent;
-
-  drawSpriteShadow(p.x, p.y, 22, 8);
-
-  drawPixelLimb(p.x - 6, p.y + 8 + bob, p.x - 8, p.y + 23 + bob, pants, 6);
-  drawPixelLimb(p.x + 6, p.y + 8 - bob, p.x + 8, p.y + 23 - bob, pants, 6);
-  ctx.fillStyle = "#17130f";
-  ctx.fillRect(p.x - 12, p.y + 22 + bob, 10, 4);
-  ctx.fillRect(p.x + 2, p.y + 22 - bob, 10, 4);
-
-  drawPixelLimb(p.x - 13, p.y - 5, p.x - 27, p.y + 9, skin, 5);
-  drawPixelLimb(p.x + 13, p.y - 5, p.x + 27, p.y + 9, skin, 5);
-
-  const bodyGradient = ctx.createLinearGradient(p.x, p.y - 18, p.x, p.y + 17);
-  bodyGradient.addColorStop(0, trim);
-  bodyGradient.addColorStop(0.42, style.color);
-  bodyGradient.addColorStop(1, "#222830");
-  ctx.fillStyle = bodyGradient;
-  roundRect(p.x - 15, p.y - 16, 30, 33, 5);
-  ctx.fill();
-  ctx.fillStyle = player.equipment?.peitoral ? "#8f98a4" : "#cfd6db";
-  ctx.beginPath();
-  ctx.ellipse(p.x - 17, p.y - 12, 10, 8, -0.35, 0, Math.PI * 2);
-  ctx.ellipse(p.x + 17, p.y - 12, 10, 8, 0.35, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255,255,255,0.45)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.strokeStyle = isMe ? "#fff0b0" : "#181b1d";
-  ctx.lineWidth = isMe ? 2 : 1;
-  ctx.stroke();
-
-  ctx.fillStyle = "rgba(255,255,255,0.18)";
-  ctx.fillRect(p.x - 9, p.y - 12, 18, 3);
-  ctx.fillStyle = "rgba(0,0,0,0.24)";
-  ctx.fillRect(p.x - 10, p.y + 4, 20, 3);
-
-  drawEquipmentVisual(player, p.x, p.y);
-
-  ctx.fillStyle = skin;
-  ctx.beginPath();
-  ctx.arc(p.x, p.y - 27, 11, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#352116";
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.fillStyle = hair;
-  ctx.beginPath();
-  ctx.arc(p.x - 1, p.y - 33, 12, Math.PI * 0.86, Math.PI * 2.07);
-  ctx.fill();
-  ctx.fillRect(p.x - 11, p.y - 33, 21, 6);
-  ctx.beginPath();
-  ctx.moveTo(p.x - 9, p.y - 29);
-  ctx.lineTo(p.x - 17, p.y - 19);
-  ctx.lineTo(p.x - 3, p.y - 27);
-  ctx.fill();
-
-  ctx.fillStyle = "#101820";
-  ctx.fillRect(p.x - 5, p.y - 28, 2, 2);
-  ctx.fillRect(p.x + 4, p.y - 28, 2, 2);
-  ctx.fillRect(p.x - 2, p.y - 22, 5, 1);
-
-  if (player.className === "Clérigo") {
-    ctx.strokeStyle = "#fff7c2";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y - 38, 10, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  if (player.shield > 0) {
-    ctx.strokeStyle = "rgba(125, 231, 255, 0.72)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 30, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
-  drawName(p.x, p.y - 48, `${player.name} Nv.${player.level}`, isMe ? "#38ff52" : "#45e45d");
-}
-
-function drawNpc(npc) {
-  const p = toScreen(npc);
-  drawSpriteShadow(p.x, p.y, 18, 7);
-  const elder = npc.id === "elder-mira";
-  const robe = elder ? "#7b5ab6" : "#5e5140";
-  const trim = elder ? "#d8a5ff" : "#d9b36c";
-  drawPixelLimb(p.x - 11, p.y - 4, p.x - 25, p.y + 9, "#dfb083", 5);
-  drawPixelLimb(p.x + 11, p.y - 4, p.x + 25, p.y + 9, "#dfb083", 5);
-  ctx.fillStyle = robe;
-  roundRect(p.x - 15, p.y - 17, 30, 38, 5);
-  ctx.fill();
-  ctx.strokeStyle = trim;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = trim;
-  ctx.fillRect(p.x - 10, p.y - 10, 20, 3);
-  ctx.fillStyle = "#e8bd91";
-  ctx.beginPath();
-  ctx.arc(p.x, p.y - 27, 10, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = elder ? "#f2f0df" : "#3f2b1d";
-  ctx.beginPath();
-  ctx.arc(p.x, p.y - 33, 10, Math.PI, Math.PI * 2);
-  ctx.fill();
-  if (!elder) {
-    ctx.strokeStyle = "#c59b61";
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(p.x + 23, p.y + 8);
-    ctx.lineTo(p.x + 31, p.y - 20);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "#161a1e";
-  ctx.fillRect(p.x - 4, p.y - 29, 2, 2);
-  ctx.fillRect(p.x + 3, p.y - 29, 2, 2);
-  drawName(p.x, p.y - 46, `${npc.name}, ${npc.role}`, "#f0dcff");
-  if (me && Math.hypot(npc.x - me.x, npc.y - me.y) < 85) speech(p.x, p.y + 32, npc.text);
-}
-
-function drawMonster(monster) {
-  if (monster.hp <= 0) return;
-  const p = toScreen(monster);
-  const scale = monster.elite ? 1.3 : 1;
-  drawSpriteShadow(p.x, p.y, 25 * scale, 8 * scale);
-  ctx.fillStyle = monster.elite ? "#874252" : "#6b3a32";
-  ctx.beginPath();
-  ctx.ellipse(p.x - 2, p.y + 2, 23 * scale, 15 * scale, -0.08, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = "#2b1716";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = monster.elite ? "#3a1722" : "#2b1716";
-  ctx.beginPath();
-  ctx.arc(p.x + 16 * scale, p.y - 4, 10 * scale, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = monster.elite ? "#d98aff" : "#f0c4a0";
-  ctx.fillRect(p.x + 19 * scale, p.y - 7 * scale, 2 * scale, 2 * scale);
-  ctx.strokeStyle = monster.elite ? "#7de7ff" : "#d8d0c4";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(p.x + 20 * scale, p.y - 10 * scale);
-  ctx.lineTo(p.x + 33 * scale, p.y - 17 * scale);
-  ctx.moveTo(p.x + 20 * scale, p.y + 1 * scale);
-  ctx.lineTo(p.x + 34 * scale, p.y + 8 * scale);
-  ctx.stroke();
-  ctx.strokeStyle = "#2b1716";
-  ctx.lineWidth = 4;
-  for (const leg of [-13, -4, 8, 17]) {
-    ctx.beginPath();
-    ctx.moveTo(p.x + leg * scale, p.y + 10 * scale);
-    ctx.lineTo(p.x + (leg - 4) * scale, p.y + 20 * scale);
-    ctx.stroke();
-  }
-  if (monster.elite) {
-    ctx.strokeStyle = "rgba(125,231,255,0.72)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(p.x - 3, p.y + 1, 31, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  ctx.fillStyle = "rgba(0,0,0,0.48)";
-  ctx.fillRect(p.x - 24, p.y - 35, 48, 6);
-  ctx.fillStyle = monster.elite ? "#b58cff" : "#ff7777";
-  ctx.fillRect(p.x - 24, p.y - 35, 48 * (monster.hp / monster.maxHp), 6);
-  const closeToPlayer = me && Math.hypot(monster.x - me.x, monster.y - me.y) < 160;
-  if (monster.elite || closeToPlayer) drawName(p.x, p.y - 44, monster.type, monster.elite ? "#e6d3ff" : "#ffc6c6");
-}
-function drawEffectUnder(effect) {
-  const p = toScreen(effect);
-  const age = ((state.now || Date.now()) - effect.at) / 1300;
-  const alpha = Math.max(0, 1 - age);
-  if (effect.type === "area") {
-    ctx.strokeStyle = `rgba(181, 140, 255, ${0.6 * alpha})`;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, (effect.radius || 120) * (0.45 + age * 0.7), 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  if (effect.type === "bolt" && effect.tx) {
-    const target = toScreen({ x: effect.tx, y: effect.ty });
-    ctx.strokeStyle = `rgba(125, 231, 255, ${0.7 * alpha})`;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.lineTo(target.x, target.y);
-    ctx.stroke();
-  }
-}
-
-function drawEffectOver(effect) {
-  const p = toScreen(effect);
-  const age = ((state.now || Date.now()) - effect.at) / 1300;
-  const alpha = Math.max(0, 1 - age);
-  if (!effect.text) return;
-  ctx.globalAlpha = alpha;
-  ctx.font = "900 15px Inter, Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillStyle = effect.type === "loot" ? "#ffc766" : effect.type === "hit" ? "#ff8a8a" : "#7de7ff";
-  ctx.fillText(effect.text, p.x, p.y - 28 - age * 34);
-  ctx.globalAlpha = 1;
-}
-
-function drawVignette(width, height) {
-  const gradient = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.25, width / 2, height / 2, Math.max(width, height) * 0.72);
-  gradient.addColorStop(0, "rgba(0,0,0,0)");
-  gradient.addColorStop(1, "rgba(0,0,0,0.34)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, width, height);
-}
-
-function drawName(x, y, text, color) {
-  if (!settings.showNames) return;
-  ctx.font = "700 11px Verdana, Inter, Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillStyle = "rgba(0,0,0,0.55)";
-  ctx.fillText(text, x + 1, y + 1);
-  ctx.fillStyle = color;
-  ctx.fillText(text, x, y);
-}
-
-function speech(x, y, text) {
-  ctx.font = "11px Verdana, Inter, Segoe UI, sans-serif";
-  ctx.textAlign = "center";
-  const shortText = text.length > 78 ? `${text.slice(0, 75)}...` : text;
-  const width = Math.min(320, ctx.measureText(shortText).width + 22);
-  ctx.fillStyle = "rgba(7, 12, 18, 0.86)";
-  roundRect(x - width / 2, y, width, 32, 10);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255, 199, 102, 0.22)";
-  ctx.stroke();
-  ctx.fillStyle = "#eef7ff";
-  ctx.fillText(shortText, x, y + 21);
-}
-
-function roundRect(x, y, width, height, radius) {
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + width, y, x + width, y + height, radius);
-  ctx.arcTo(x + width, y + height, x, y + height, radius);
-  ctx.arcTo(x, y + height, x, y, radius);
-  ctx.arcTo(x, y, x + width, y, radius);
-  ctx.closePath();
-}
-
-function ensureGameModeIntegrity() {
-  if (!me) return;
-  if (!document.body.classList.contains("game-active") || !loginPanel.classList.contains("hidden") || !characterPanel.classList.contains("hidden")) {
-    enterGameMode();
-  }
-}
-
-function processCC() {
-  if (!ccAtivo || !me || me.dead) return;
-  const now = Date.now();
-  if (now - lastAttackAt < 800) return; 
-
-  let target = state.monsters.find(m => m.id === ccTargetId && !m.dead && m.floor === me.floor);
-  if (!target) {
-    let closest = null;
-    let minDist = 400;
-    state.monsters.forEach(m => {
-      if (m.dead || m.floor !== me.floor) return;
-      const d = Math.hypot(m.x - me.x, m.y - me.y);
-      if (d < minDist) {
-        minDist = d;
-        closest = m;
-      }
-    });
-    target = closest;
-    if (target) ccTargetId = target.id;
-  }
-
-  if (target) {
-    const dist = Math.hypot(target.x - me.x, target.y - me.y);
-    if (dist > 80) { 
-      clickDestination = { x: target.x, y: target.y };
-      const angle = Math.atan2(target.y - me.y, target.x - me.x);
-      send({ type: "move", x: Math.round(target.x - Math.cos(angle) * 40), y: Math.round(target.y - Math.sin(angle) * 40) });
-    } else {
-      clickDestination = null;
-      if (now - lastAttackAt > 850) { 
-        send({ type: "attack", attackId: target.id });
-        lastAttackAt = now;
-      }
-    }
-  } else {
-    ccTargetId = null;
-    clickDestination = null;
-  }
-}
-
-function loop() {
-  try {
-    ensureGameModeIntegrity();
-    processCC();
-    drawWorld();
-  } catch (error) {
-    console.error("Loop de renderização falhou", error);
-  }
-  requestAnimationFrame(loop);
-}
-
-setInterval(sendInput, 55);
-loop();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Segunda passada visual: personagens mais compactos e isométricos.
-function drawEquipmentVisual(player, x, y) {
-  const equipment = player.equipment || {};
-  const weapon = equipment.arma;
-  const shield = equipment.escudo;
-  const helm = equipment.cabeca;
-  const amulet = equipment.amuleto;
   const isGuardian = player.className === "Guardião";
   const isRanger = player.className === "Patrulheiro";
   const isMage = player.className === "Arcanista";
@@ -2962,3 +2551,156 @@ function drawMonster(monster) {
   if (monster.elite || closeToPlayer) drawName(p.x, p.y - 45, monster.type, monster.elite ? "#ffe7a2" : "#ffc6c6");
 }
 
+function drawEffectUnder(effect) {
+  const p = toScreen(effect);
+  const age = ((state.now || Date.now()) - effect.at) / 1300;
+  const alpha = Math.max(0, 1 - age);
+  if (effect.type === "area") {
+    ctx.strokeStyle = `rgba(181, 140, 255, ${0.6 * alpha})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, (effect.radius || 120) * (0.45 + age * 0.7), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (effect.type === "bolt" && effect.tx) {
+    const target = toScreen({ x: effect.tx, y: effect.ty });
+    ctx.strokeStyle = `rgba(125, 231, 255, ${0.7 * alpha})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(target.x, target.y);
+    ctx.stroke();
+  }
+}
+
+function drawEffectOver(effect) {
+  const p = toScreen(effect);
+  const age = ((state.now || Date.now()) - effect.at) / 1300;
+  const alpha = Math.max(0, 1 - age);
+  if (!effect.text) return;
+  ctx.globalAlpha = alpha;
+  ctx.font = "900 15px Inter, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = effect.type === "loot" ? "#ffc766" : effect.type === "hit" ? "#ff8a8a" : "#7de7ff";
+  ctx.fillText(effect.text, p.x, p.y - 28 - age * 34);
+  ctx.globalAlpha = 1;
+}
+
+function drawVignette(width, height) {
+  const gradient = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * 0.25, width / 2, height / 2, Math.max(width, height) * 0.72);
+  gradient.addColorStop(0, "rgba(0,0,0,0)");
+  gradient.addColorStop(1, "rgba(0,0,0,0.34)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, width, height);
+}
+
+function drawName(x, y, text, color) {
+  if (!settings.showNames) return;
+  ctx.font = "700 11px Verdana, Inter, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillText(text, x + 1, y + 1);
+  ctx.fillStyle = color;
+  ctx.fillText(text, x, y);
+}
+
+function speech(x, y, text) {
+  ctx.font = "11px Verdana, Inter, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  const shortText = text.length > 78 ? `${text.slice(0, 75)}...` : text;
+  const width = Math.min(320, ctx.measureText(shortText).width + 22);
+  ctx.fillStyle = "rgba(7, 12, 18, 0.86)";
+  roundRect(x - width / 2, y, width, 32, 10);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 199, 102, 0.22)";
+  ctx.stroke();
+  ctx.fillStyle = "#eef7ff";
+  ctx.fillText(shortText, x, y + 21);
+}
+
+function roundRect(x, y, width, height, radius) {
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + width, y, x + width, y + height, radius);
+  ctx.arcTo(x + width, y + height, x, y + height, radius);
+  ctx.arcTo(x, y + height, x, y, radius);
+  ctx.arcTo(x, y, x + width, y, radius);
+  ctx.closePath();
+}
+
+function ensureGameModeIntegrity() {
+  if (!me) return;
+  if (!document.body.classList.contains("game-active") || !loginPanel.classList.contains("hidden") || !characterPanel.classList.contains("hidden")) {
+    enterGameMode();
+  }
+}
+
+function processCC() {
+  if (!ccAtivo || !me || me.dead) return;
+  const now = Date.now();
+  if (now - lastAttackAt < 800) return; 
+
+  let target = state.monsters.find(m => m.id === ccTargetId && !m.dead && m.floor === me.floor);
+  if (!target) {
+    let closest = null;
+    let minDist = 400;
+    state.monsters.forEach(m => {
+      if (m.dead || m.floor !== me.floor) return;
+      const d = Math.hypot(m.x - me.x, m.y - me.y);
+      if (d < minDist) {
+        minDist = d;
+        closest = m;
+      }
+    });
+    target = closest;
+    if (target) ccTargetId = target.id;
+  }
+
+  if (target) {
+    const dist = Math.hypot(target.x - me.x, target.y - me.y);
+    if (dist > 80) {
+      const angle = Math.atan2(target.y - me.y, target.x - me.x);
+      const destX = Math.round(target.x - Math.cos(angle) * 40);
+      const destY = Math.round(target.y - Math.sin(angle) * 40);
+      clickDestination = { x: destX, y: destY };
+      const moveDist = Math.hypot(destX - me.x, destY - me.y);
+      if (moveDist > 4) {
+        send({
+          type: "input",
+          dx: (destX - me.x) / moveDist,
+          dy: (destY - me.y) / moveDist,
+          destination: { x: destX, y: destY },
+        });
+      }
+    } else {
+      if (clickDestination) {
+        clickDestination = null;
+        send({ type: "input", dx: 0, dy: 0 });
+      }
+      if (now - lastAttackAt > 850) {
+        send({ type: "attack", attackId: target.id });
+        lastAttackAt = now;
+      }
+    }
+  } else {
+    ccTargetId = null;
+    if (clickDestination) {
+      clickDestination = null;
+      send({ type: "input", dx: 0, dy: 0 });
+    }
+  }
+}
+
+function loop() {
+  try {
+    ensureGameModeIntegrity();
+    processCC();
+    drawWorld();
+  } catch (error) {
+    console.error("Loop de renderização falhou", error);
+  }
+  requestAnimationFrame(loop);
+}
+
+setInterval(sendInput, 55);
+loop();
