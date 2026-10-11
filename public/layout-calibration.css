@@ -1,6 +1,7 @@
 /* ==========================================================================
-   Asteria Online — Layout Calibration Final (Geometria Contida de Precisão)
-   Garante que TODAS as janelas, modais e elementos caibam na viewport sem estouro.
+   Asteria Online — Layout Calibration Final (Harmonia & Precisão)
+   Preserva a identidade visual das telas iniciais, corrige proporções de vida/mana,
+   amplia o chat e mantém as janelas de jogo contidas sem estourar a tela.
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
@@ -13,35 +14,73 @@ body.game-active #game-shell {
 }
 
 body.game-active #game {
-  top: 36px !important;
+  position: absolute !important;
+  top: 38px !important;
   left: 8px !important;
   width: calc(100vw - var(--side-width) - 22px) !important;
-  height: calc(100vh - 198px) !important;
+  height: calc(100vh - 232px) !important;
   cursor: crosshair;
 }
 
-/* Barras superiores (HP/MP) contidas e ancoradas à esquerda */
+/* --------------------------------------------------------------------------
+   2. Barras de Vida e Mana (Centralizadas, Heroicas e Proporcionais)
+   -------------------------------------------------------------------------- */
 body.game-active #top-bars {
   position: absolute !important;
-  top: 6px !important;
-  left: 8px !important;
-  transform: none !important;
-  width: min(380px, calc(100vw - var(--side-width) - 300px)) !important;
-  height: 22px !important;
-  border: 1px solid #080a0a !important;
+  top: 8px !important;
+  left: calc((100vw - var(--side-width) - 22px) / 2 + 8px) !important;
+  transform: translateX(-50%) !important;
+  width: min(480px, calc(100vw - var(--side-width) - 340px)) !important;
+  height: 24px !important;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 2px !important;
+  border: 2px solid #090c0d !important;
   border-radius: 2px !important;
+  overflow: hidden !important;
+  background: rgba(0, 0, 0, 0.75) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .08) !important;
   z-index: 5 !important;
 }
 
 body.game-active .top-bar {
-  font-size: 10px !important;
-  line-height: 22px !important;
+  position: relative !important;
+  display: grid !important;
+  place-items: center !important;
+  color: #fff !important;
+  font-size: 11px !important;
+  font-weight: 900 !important;
+  line-height: 24px !important;
+  text-shadow: 1px 1px 0 #000 !important;
 }
 
-/* Dock de comandos superior: régua horizontal compacta e acessível */
+body.game-active .top-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: var(--value, 100%);
+  transition: width 160ms ease;
+}
+
+body.game-active .top-bar.hp::before {
+  background: linear-gradient(180deg, #ff6a70, #d92d3a) !important;
+}
+
+body.game-active .top-bar.mp::before {
+  background: linear-gradient(180deg, #6bb8ff, #2b6fd9) !important;
+}
+
+body.game-active .top-bar span {
+  position: relative !important;
+  z-index: 2 !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. Dock de Comandos Superior (Régua de Acesso Rápido)
+   -------------------------------------------------------------------------- */
 body.game-active #command-dock {
   position: absolute !important;
-  top: 5px !important;
+  top: 6px !important;
   right: calc(var(--side-width) + 8px) !important;
   z-index: 10 !important;
   display: flex !important;
@@ -52,15 +91,15 @@ body.game-active #command-dock {
   height: 26px !important;
   border: 1px solid #080a0a !important;
   background: rgba(27, 31, 32, .94) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08), 0 3px 10px rgba(0,0,0,.45) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 3px 10px rgba(0, 0, 0, .45) !important;
   border-radius: 2px !important;
 }
 
 body.game-active #command-dock.hidden { display: none !important; }
 
 body.game-active #command-dock button {
-  width: 27px !important;
-  min-width: 27px !important;
+  width: 30px !important;
+  min-width: 30px !important;
   height: 22px !important;
   min-height: 22px !important;
   display: flex !important;
@@ -83,12 +122,12 @@ body.game-active #command-dock button.active {
 }
 
 body.game-active #command-dock button span {
-  font-size: 11px !important;
+  font-size: 12px !important;
   line-height: 1 !important;
 }
 
 body.game-active #command-dock button small {
-  font: 800 7px Verdana, sans-serif !important;
+  font: 800 8px Verdana, sans-serif !important;
   line-height: 1 !important;
   margin-left: 1px;
 }
@@ -97,7 +136,9 @@ body.game-active .game-menu-button {
   display: none !important;
 }
 
-/* Sidebar direita e minimapa */
+/* --------------------------------------------------------------------------
+   4. Sidebar Direita e Minimapa
+   -------------------------------------------------------------------------- */
 body.game-active #right-sidebar {
   position: absolute !important;
   top: 6px !important;
@@ -123,80 +164,504 @@ body.game-active #minimap {
 }
 
 body.game-active #hero-card {
-  font-size: 10px !important;
-  padding: 5px !important;
+  font-size: 11px !important;
+  padding: 6px !important;
 }
 
 body.game-active .hero-avatar {
-  width: 34px !important;
-  height: 34px !important;
+  width: 38px !important;
+  height: 38px !important;
 }
 
 body.game-active .hero-top h2 {
-  max-width: 100px !important;
-  font-size: 13px !important;
+  max-width: 104px !important;
+  font-size: 14px !important;
 }
 
 body.game-active .stat-line,
 body.game-active .equipment-line,
 body.game-active #hud .card p {
-  font-size: 10px !important;
+  font-size: 11px !important;
   margin-top: 5px !important;
 }
 
 body.game-active .floor-switch {
-  grid-template-columns: 34px repeat(4, minmax(0, 1fr)) !important;
+  grid-template-columns: 36px repeat(4, minmax(0, 1fr)) !important;
   gap: 2px !important;
 }
 
 body.game-active .floor-button {
   width: 100% !important;
   min-width: 0 !important;
-  min-height: 22px !important;
+  min-height: 24px !important;
   padding: 0 !important;
   font-size: 9px !important;
 }
 
-/* Console inferior e Skillbar */
+/* --------------------------------------------------------------------------
+   5. Console de Mensagens (Chat Readaptado, Confortável e Legível)
+   -------------------------------------------------------------------------- */
 body.game-active #bottom-console {
   position: absolute !important;
-  bottom: 6px !important;
+  bottom: 8px !important;
   left: 8px !important;
   right: calc(var(--side-width) + 14px) !important;
-  height: 100px !important;
+  height: 124px !important;
   z-index: 4 !important;
-  padding: 3px 5px !important;
+  padding: 4px 6px !important;
+  border: 2px solid #090c0d !important;
+  background: linear-gradient(180deg, #323738, #1f2324) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 4px 14px rgba(0, 0, 0, .45) !important;
 }
 
-body.game-active #chat-log {
-  height: 44px !important;
+.console-tabs {
+  display: flex !important;
+  align-items: center !important;
+  margin-bottom: 2px !important;
+  border-bottom: 1px solid #141718 !important;
+}
+
+.console-tabs button {
+  min-width: 82px !important;
+  height: 22px !important;
+  padding: 2px 8px !important;
+  border: 0 !important;
+  border-right: 1px solid #111 !important;
+  border-radius: 0 !important;
+  color: #d7d7d2 !important;
+  background: linear-gradient(#3b4142, #292d2e) !important;
   font-size: 10px !important;
+  font-weight: 800 !important;
 }
 
+.console-tabs button.active {
+  color: #ffe192 !important;
+  background: linear-gradient(#4d5351, #343938) !important;
+  box-shadow: inset 0 -2px #d1a640 !important;
+}
+
+.chat-title {
+  display: flex !important;
+  justify-content: space-between !important;
+  margin: 2px 0 3px !important;
+  font-size: 10px !important;
+  color: #c9c3b0 !important;
+}
+
+#chat-log {
+  height: 60px !important;
+  overflow-y: auto !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  color: #e4e2da !important;
+  padding: 3px 5px !important;
+  background: rgba(18, 21, 22, .65) !important;
+  border: 1px solid #101314 !important;
+}
+
+.chat-message {
+  display: grid !important;
+  grid-template-columns: 36px max-content 1fr !important;
+  gap: 6px !important;
+  align-items: baseline !important;
+  line-height: 1.35 !important;
+}
+
+.chat-message time {
+  color: #727c78 !important;
+  font-size: 9px !important;
+}
+
+.chat-message strong {
+  color: #82d6ff !important;
+}
+
+.chat-message.system strong {
+  color: #ffc65c !important;
+}
+
+.chat-message.pvp strong {
+  color: #ff7267 !important;
+}
+
+.chat-message span {
+  color: #dddcd4 !important;
+  overflow-wrap: anywhere !important;
+}
+
+#chat-form {
+  display: grid !important;
+  grid-template-columns: 1fr 42px 64px !important;
+  gap: 5px !important;
+  margin-top: 4px !important;
+}
+
+#chat-input {
+  min-height: 25px !important;
+  height: 25px !important;
+  font-size: 11px !important;
+  padding: 2px 8px !important;
+  border: 1px solid #111415 !important;
+  background: #151819 !important;
+  color: #fff !important;
+}
+
+#chat-counter {
+  font-size: 10px !important;
+  color: #7f8985 !important;
+  align-self: center !important;
+  text-align: center !important;
+}
+
+#chat-form button {
+  min-height: 25px !important;
+  height: 25px !important;
+  font-size: 10px !important;
+  padding: 0 8px !important;
+}
+
+/* Barra de Habilidades (Skillbar) */
 body.game-active #skillbar {
   position: absolute !important;
-  bottom: 110px !important;
+  bottom: 138px !important;
   left: 8px !important;
   right: calc(var(--side-width) + 14px) !important;
-  height: 42px !important;
-  grid-template-columns: repeat(14, 38px) !important;
-  gap: 2px !important;
-  padding: 3px !important;
+  height: 44px !important;
+  grid-template-columns: repeat(14, 40px) !important;
+  gap: 3px !important;
+  padding: 2px 4px !important;
   overflow-x: hidden !important;
   z-index: 4 !important;
 }
 
 body.game-active .skill-button {
-  width: 38px !important;
-  min-width: 38px !important;
-  height: 36px !important;
-  min-height: 36px !important;
+  width: 40px !important;
+  min-width: 40px !important;
+  height: 38px !important;
+  min-height: 38px !important;
   padding: 2px !important;
-  font-size: 9px !important;
+  font-size: 10px !important;
 }
 
 /* --------------------------------------------------------------------------
-   2. Padronização Geral de Superfícies de Janelas
+   6. Telas Iniciais: Painel de Login e Seleção de Herói
+   (Estética Nobre Restaurada, Espaçosa, Sem Ficar Esmagada)
+   -------------------------------------------------------------------------- */
+
+/* Login: card centralizado, nobre, com a marca dourada e fontes completas */
+#login-panel.auth-panel {
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  width: min(410px, calc(100vw - 28px)) !important;
+  max-height: calc(100vh - 30px) !important;
+  overflow-y: auto !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border: 1px solid #08090a !important;
+  background: #2f3335 !important;
+  color: #e8dfc9 !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .65), inset 0 0 0 1px rgba(255, 255, 255, .08) !important;
+  z-index: 50 !important;
+}
+
+#login-panel.auth-panel::before {
+  content: "";
+  display: block;
+  height: 5px;
+  background: linear-gradient(90deg, #92733b, #d6b35d, #92733b);
+  border-bottom: 1px solid #111;
+}
+
+#login-panel .login-card-top {
+  display: grid !important;
+  grid-template-columns: 48px 1fr !important;
+  gap: 12px !important;
+  align-items: center !important;
+  padding: 16px 20px 12px !important;
+  border-bottom: 1px solid rgba(0, 0, 0, .55) !important;
+  background: linear-gradient(180deg, #3c4143, #2d3032) !important;
+}
+
+#login-panel .login-mark {
+  display: grid !important;
+  place-items: center !important;
+  width: 44px !important;
+  height: 44px !important;
+  border: 1px solid #111 !important;
+  background: radial-gradient(circle at 35% 25%, #f5d987, #8c622a 58%, #332113 100%) !important;
+  color: #17100a !important;
+  font-family: Georgia, serif !important;
+  font-size: 26px !important;
+  font-weight: 900 !important;
+  text-shadow: 0 1px rgba(255, 255, 255, .35) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 2px 0 rgba(0, 0, 0, .45) !important;
+}
+
+#login-panel .eyebrow {
+  margin: 0 0 2px !important;
+  color: #c9b57a !important;
+  font-size: 9px !important;
+  letter-spacing: .16em !important;
+  text-transform: uppercase !important;
+  font-weight: 800 !important;
+}
+
+#login-panel h1 {
+  margin: 0 !important;
+  color: #fff2ca !important;
+  font-size: 22px !important;
+  line-height: 1.1 !important;
+  letter-spacing: .01em !important;
+  text-shadow: 0 2px 0 rgba(0, 0, 0, .55) !important;
+}
+
+#login-panel .intro {
+  margin: 0 !important;
+  padding: 10px 20px 0 !important;
+  color: #cfc8b7 !important;
+  font-size: 11px !important;
+  line-height: 1.45 !important;
+}
+
+#login-panel .login-form-box {
+  display: grid !important;
+  gap: 10px !important;
+  padding: 12px 20px 8px !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+
+#login-panel .login-field {
+  display: grid !important;
+  gap: 4px !important;
+}
+
+#login-panel .login-field-title {
+  color: #d9d0ba !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+#login-panel .login-input-wrap {
+  display: flex !important;
+  align-items: center !important;
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 0 9px !important;
+  border: 1px solid #111416 !important;
+  border-radius: 2px !important;
+  background: #1b1e20 !important;
+  box-shadow: inset 0 1px 5px rgba(0, 0, 0, .75) !important;
+}
+
+#login-panel .login-input-icon {
+  font-size: 13px !important;
+  margin-right: 6px !important;
+}
+
+#login-panel .login-input-wrap input {
+  min-height: 30px !important;
+  height: 30px !important;
+  padding: 0 4px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: #f4ecd7 !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+}
+
+#login-panel .login-actions {
+  display: grid !important;
+  grid-template-columns: 1.25fr 1fr 1fr !important;
+  gap: 6px !important;
+  margin: 0 !important;
+  padding: 6px 20px 14px !important;
+}
+
+#login-panel .login-actions button {
+  min-height: 34px !important;
+  height: 34px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  border-radius: 2px !important;
+}
+
+#login-panel .login-footer-note {
+  display: flex !important;
+  justify-content: space-between !important;
+  padding: 4px 20px 14px !important;
+  font-size: 9px !important;
+  color: #858b86 !important;
+}
+
+/* Seleção de Personagem: Amplo, Confortável e sem Cortes */
+#character-panel.auth-panel {
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(640px, calc(100vw - 28px)) !important;
+  max-height: min(580px, calc(100vh - 30px)) !important;
+  overflow-y: auto !important;
+  padding: 12px 16px !important;
+  gap: 6px !important;
+  background: linear-gradient(180deg, rgba(67, 70, 72, 0.98), rgba(37, 39, 41, 0.98)) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 255, 255, .08) !important;
+  z-index: 50 !important;
+}
+
+#character-panel .panel-header {
+  margin-bottom: 4px !important;
+  padding-bottom: 4px !important;
+}
+
+#character-panel .panel-header h1 {
+  font-size: 20px !important;
+  font-weight: 700 !important;
+  color: #fff2ca !important;
+}
+
+#character-panel #back-login-button {
+  min-height: 28px !important;
+  height: 28px !important;
+  font-size: 10px !important;
+  padding: 0 10px !important;
+}
+
+#character-panel .intro {
+  margin: 2px 0 6px !important;
+  font-size: 11px !important;
+  line-height: 1.4 !important;
+  color: #cfc8b7 !important;
+}
+
+#saved-characters {
+  padding: 6px !important;
+  margin: 4px 0 !important;
+  border: 1px solid #141718 !important;
+  background: rgba(20, 23, 24, .7) !important;
+}
+
+.saved-character-list {
+  max-height: 120px !important;
+  gap: 4px !important;
+  overflow-y: auto !important;
+}
+
+.saved-character-card {
+  display: grid !important;
+  grid-template-columns: 1fr auto !important;
+  align-items: stretch !important;
+  gap: 4px !important;
+  width: 100% !important;
+  padding: 0 !important;
+  border: 1px solid #151719 !important;
+  border-radius: 2px !important;
+  background: rgba(20, 22, 24, .72) !important;
+}
+
+.saved-character-select {
+  display: grid !important;
+  grid-template-columns: 28px 1fr auto !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  padding: 5px 8px !important;
+  min-height: 32px !important;
+  font-size: 11px !important;
+}
+
+.saved-character-avatar {
+  width: 28px !important;
+  height: 28px !important;
+  font-size: 16px !important;
+}
+
+.saved-character-main strong {
+  font-size: 12px !important;
+}
+
+.saved-character-main span,
+.saved-character-history,
+.saved-character-meta {
+  font-size: 10px !important;
+}
+
+.delete-character-button {
+  min-width: 56px !important;
+  width: 56px !important;
+  font-size: 10px !important;
+  padding: 0 6px !important;
+}
+
+#character-panel label {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  margin: 4px 0 2px !important;
+  color: #d9d0ba !important;
+}
+
+#character-panel #name-input {
+  min-height: 30px !important;
+  height: 30px !important;
+  font-size: 12px !important;
+  padding: 4px 8px !important;
+}
+
+#class-card-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 6px !important;
+  margin: 6px 0 !important;
+}
+
+.class-card {
+  min-height: 56px !important;
+  height: 56px !important;
+  padding: 6px 4px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  border-radius: 2px !important;
+}
+
+.class-icon {
+  font-size: 18px !important;
+  line-height: 1 !important;
+}
+
+.class-card strong {
+  font-size: 11px !important;
+  line-height: 1.1 !important;
+}
+
+.class-card small {
+  display: none !important;
+}
+
+#join-button {
+  min-height: 34px !important;
+  height: 34px !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  margin-top: 6px !important;
+}
+
+#character-panel .hint {
+  font-size: 9px !important;
+  margin-top: 4px !important;
+  color: #9ca39f !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. Janelas Flutuantes In-Game (Compactas, Contidas, Tiling Inteligente)
    -------------------------------------------------------------------------- */
 .panel,
 .card,
@@ -216,7 +681,6 @@ body.game-active .skill-button {
   scrollbar-color: #586161 #171b1c;
 }
 
-/* Cabeçalho compacto padrão de qualquer janela */
 .panel-header,
 .panel-header.compact {
   min-height: 26px !important;
@@ -261,252 +725,12 @@ body.game-active .skill-button {
   color: #9ca6a2 !important;
 }
 
-/* --------------------------------------------------------------------------
-   3. Janelas de Autenticação e Seleção de Herói
-   -------------------------------------------------------------------------- */
-#login-panel.auth-panel {
-  position: absolute !important;
-  top: 50% !important;
-  left: 50% !important;
-  transform: translate(-50%, -50%) !important;
-  width: min(340px, calc(100vw - 24px)) !important;
-  max-height: min(440px, calc(100vh - 24px)) !important;
-  overflow-y: auto !important;
-  padding: 0 !important;
-  gap: 0 !important;
-  z-index: 50 !important;
-}
-
-#login-panel .login-card-top {
-  display: grid !important;
-  grid-template-columns: 36px 1fr !important;
-  gap: 10px !important;
-  align-items: center !important;
-  padding: 10px 14px 8px !important;
-  border-bottom: 1px solid #111 !important;
-  background: linear-gradient(180deg, #3a4042, #272c2d) !important;
-}
-
-#login-panel .login-mark {
-  width: 36px !important;
-  height: 36px !important;
-  font-size: 20px !important;
-  border-radius: 2px !important;
-}
-
-#login-panel h1 {
-  font-size: 16px !important;
-  margin: 0 !important;
-}
-
-#login-panel .eyebrow {
-  font-size: 8px !important;
-  margin: 0 0 2px !important;
-}
-
-#login-panel .intro {
-  margin: 6px 12px !important;
-  padding: 0 !important;
-  font-size: 10px !important;
-  line-height: 1.35 !important;
-  color: #b7b9b0 !important;
-}
-
-#login-panel .login-form-box {
-  padding: 6px 12px !important;
-  gap: 5px !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
-
-#login-panel .login-field {
-  gap: 2px !important;
-}
-
-#login-panel .login-field-title {
-  font-size: 9px !important;
-  font-weight: 700 !important;
-}
-
-#login-panel .login-input-wrap {
-  min-height: 28px !important;
-  height: 28px !important;
-  padding: 0 6px !important;
-  border: 1px solid #0a0d0e !important;
-  border-radius: 2px !important;
-}
-
-#login-panel .login-input-icon {
-  font-size: 11px !important;
-}
-
-#login-panel .login-input-wrap input {
-  min-height: 26px !important;
-  height: 26px !important;
-  padding: 2px 4px !important;
-  font-size: 11px !important;
-}
-
-#login-panel .login-actions {
-  display: grid !important;
-  grid-template-columns: 1.2fr 1fr 1fr !important;
-  gap: 4px !important;
-  padding: 4px 12px 6px !important;
-}
-
-#login-panel .login-actions button {
-  min-height: 28px !important;
-  height: 28px !important;
-  padding: 0 6px !important;
-  font-size: 10px !important;
-}
-
-#login-panel .login-footer-note {
-  padding: 4px 12px 8px !important;
-  font-size: 8px !important;
-  color: #7d8480 !important;
-}
-
-/* Seleção de personagem compacta e contida */
-#character-panel.auth-panel {
-  position: absolute !important;
-  top: 50% !important;
-  left: 50% !important;
-  transform: translate(-50%, -50%) !important;
-  width: min(500px, calc(100vw - 20px)) !important;
-  max-height: min(490px, calc(100vh - 24px)) !important;
-  overflow-y: auto !important;
-  padding: 8px 10px !important;
-  gap: 4px !important;
-  z-index: 50 !important;
-}
-
-#character-panel .intro {
-  margin: 2px 0 5px !important;
-  font-size: 10px !important;
-  line-height: 1.3 !important;
-  color: #b5b7b0 !important;
-}
-
-#saved-characters {
-  padding: 4px !important;
-  margin: 2px 0 !important;
-  border: 1px solid #141718 !important;
-  background: rgba(20, 23, 24, .7) !important;
-}
-
-.saved-character-list {
-  max-height: 95px !important;
-  gap: 3px !important;
-  overflow-y: auto !important;
-}
-
-.saved-character-card {
-  min-height: 28px !important;
-  border: 1px solid #101213 !important;
-  border-radius: 2px !important;
-}
-
-.saved-character-select {
-  padding: 3px 6px !important;
-  min-height: 28px !important;
-  gap: 6px !important;
-  font-size: 10px !important;
-}
-
-.saved-character-avatar {
-  width: 24px !important;
-  height: 24px !important;
-  font-size: 14px !important;
-}
-
-.saved-character-main strong {
-  font-size: 11px !important;
-}
-
-.saved-character-main span,
-.saved-character-history {
-  font-size: 9px !important;
-}
-
-.delete-character-button {
-  min-width: 44px !important;
-  width: 44px !important;
-  font-size: 9px !important;
-  padding: 0 4px !important;
-}
-
-#character-panel label {
-  font-size: 10px !important;
-  gap: 2px !important;
-  margin: 2px 0 !important;
-}
-
-#character-panel #name-input {
-  min-height: 26px !important;
-  height: 26px !important;
-  padding: 2px 6px !important;
-  font-size: 11px !important;
-}
-
-#class-card-grid {
-  display: grid !important;
-  grid-template-columns: repeat(4, 1fr) !important;
-  gap: 4px !important;
-  margin: 3px 0 !important;
-}
-
-.class-card {
-  min-height: 40px !important;
-  height: 40px !important;
-  padding: 2px 4px !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: center !important;
-  gap: 1px !important;
-  border-radius: 2px !important;
-}
-
-.class-icon {
-  font-size: 14px !important;
-  line-height: 1 !important;
-}
-
-.class-card strong {
-  font-size: 10px !important;
-  line-height: 1 !important;
-}
-
-.class-card small {
-  display: none !important;
-}
-
-#join-button {
-  min-height: 28px !important;
-  height: 28px !important;
-  font-size: 11px !important;
-  margin-top: 4px !important;
-  padding: 0 !important;
-}
-
-#character-panel .hint {
-  font-size: 8px !important;
-  margin: 3px 0 0 !important;
-  color: #8c9390 !important;
-}
-
-/* --------------------------------------------------------------------------
-   4. Janelas Flutuantes In-Game (Compactas, Precisas, Tiling Inteligente)
-   -------------------------------------------------------------------------- */
-
 /* Mochila / Inventário */
 #inventory {
   position: absolute !important;
-  top: 36px !important;
+  top: 38px !important;
   right: calc(var(--side-width) + 8px) !important;
-  width: 250px !important;
+  width: 254px !important;
   max-height: calc(100vh - 150px) !important;
   overflow-y: auto !important;
   padding: 5px !important;
@@ -530,18 +754,18 @@ body.game-active .skill-button {
 .equip-slot {
   width: 44px !important;
   min-width: 44px !important;
-  height: 36px !important;
-  min-height: 36px !important;
+  height: 38px !important;
+  min-height: 38px !important;
   padding: 1px !important;
   font-size: 8px !important;
 }
 
 .equip-slot .equip-icon {
-  font-size: 13px !important;
+  font-size: 14px !important;
 }
 
 .equip-slot span {
-  font-size: 7px !important;
+  font-size: 8px !important;
   max-width: 40px !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
@@ -549,8 +773,8 @@ body.game-active .skill-button {
 }
 
 .paper-doll {
-  min-height: 84px !important;
-  height: 84px !important;
+  min-height: 86px !important;
+  height: 86px !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -626,9 +850,9 @@ body.game-active .skill-button {
 /* Painel de Skills */
 #skills-panel {
   position: absolute !important;
-  top: 36px !important;
+  top: 38px !important;
   right: calc(var(--side-width) + 8px) !important;
-  width: 250px !important;
+  width: 254px !important;
   max-height: calc(100vh - 150px) !important;
   overflow-y: auto !important;
   padding: 5px !important;
@@ -639,7 +863,7 @@ body.game-active .skill-button {
   font-size: 9px !important;
   margin: 5px 0 2px !important;
   padding: 2px 4px !important;
-  border-bottom: 1px solid rgba(255,255,255,.07) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, .07) !important;
 }
 
 .skill-row-stat {
@@ -647,12 +871,12 @@ body.game-active .skill-button {
   grid-template-columns: 1fr auto !important;
   gap: 4px !important;
   padding: 2px 4px !important;
-  font-size: 10px !important;
+  font-size: 11px !important;
   margin: 1px 0 !important;
 }
 
 .skill-row-stat strong {
-  font-size: 10px !important;
+  font-size: 11px !important;
 }
 
 .skill-meter {
@@ -708,9 +932,9 @@ body.game-active .skill-button {
 /* Painel de Crônica / Conquistas */
 #progress-panel {
   position: absolute !important;
-  top: 36px !important;
+  top: 38px !important;
   right: calc(var(--side-width) + 8px) !important;
-  width: 260px !important;
+  width: 264px !important;
   max-height: calc(100vh - 150px) !important;
   overflow-y: auto !important;
   padding: 5px !important;
@@ -753,7 +977,7 @@ body.game-active .skill-button {
 /* Painel de Quests */
 #quests-panel {
   position: absolute !important;
-  top: 36px !important;
+  top: 38px !important;
   left: 50% !important;
   transform: translateX(-50%) !important;
   width: min(380px, calc(100vw - var(--side-width) - 20px)) !important;
@@ -817,9 +1041,9 @@ body.game-active .skill-button {
 /* Painel da Loja de NPCs */
 #shop-panel {
   position: absolute !important;
-  top: 36px !important;
+  top: 38px !important;
   right: calc(var(--side-width) + 8px) !important;
-  width: 280px !important;
+  width: 284px !important;
   max-height: calc(100vh - 150px) !important;
   overflow-y: auto !important;
   padding: 5px !important;
@@ -889,24 +1113,24 @@ body.game-active .skill-button {
 }
 
 /* --------------------------------------------------------------------------
-   5. Tiling Inteligente Multi-Janela (quando mochila está aberta)
+   8. Tiling Inteligente Multi-Janela (quando mochila está aberta)
    -------------------------------------------------------------------------- */
 @media (min-width: 820px) {
   body:has(#inventory:not(.hidden)) #skills-panel {
-    right: calc(var(--side-width) + 264px) !important;
+    right: calc(var(--side-width) + 268px) !important;
   }
 
   body:has(#inventory:not(.hidden)) #progress-panel {
-    right: calc(var(--side-width) + 264px) !important;
+    right: calc(var(--side-width) + 268px) !important;
   }
 
   body:has(#inventory:not(.hidden)) #shop-panel {
-    right: calc(var(--side-width) + 264px) !important;
+    right: calc(var(--side-width) + 268px) !important;
   }
 }
 
 /* --------------------------------------------------------------------------
-   6. Modais de Sistema: Configurações e Morte
+   9. Modais de Sistema: Configurações e Morte
    -------------------------------------------------------------------------- */
 html body #settings-panel.panel:not(.hidden) {
   position: fixed !important;
@@ -915,8 +1139,8 @@ html body #settings-panel.panel:not(.hidden) {
   right: auto !important;
   bottom: auto !important;
   transform: translate(-50%, -50%) !important;
-  width: min(330px, calc(100vw - 20px)) !important;
-  max-height: min(460px, calc(100vh - 24px)) !important;
+  width: min(340px, calc(100vw - 20px)) !important;
+  max-height: min(480px, calc(100vh - 24px)) !important;
   overflow-y: auto !important;
   padding: 6px 10px !important;
   z-index: 90 !important;
@@ -1048,91 +1272,12 @@ html body #settings-panel.panel:not(.hidden) {
 }
 
 /* --------------------------------------------------------------------------
-   7. PvP, Abas de Console e Ajustes de Chat
-   -------------------------------------------------------------------------- */
-.pvp-toggle {
-  width: 100% !important;
-  margin: 4px 0 0 !important;
-  min-height: 24px !important;
-  height: 24px !important;
-  padding: 0 !important;
-  font-size: 9px !important;
-}
-
-.pvp-help {
-  font-size: 8px !important;
-  margin: 2px 0 4px !important;
-}
-
-.console-tabs button {
-  min-width: 70px !important;
-  height: 20px !important;
-  padding: 1px 6px !important;
-  font-size: 9px !important;
-}
-
-.chat-title {
-  display: flex !important;
-  justify-content: space-between !important;
-  margin: 0 0 2px !important;
-  font-size: 9px !important;
-}
-
-#chat-log {
-  height: 48px !important;
-  overflow-y: auto !important;
-}
-
-.chat-message {
-  display: grid !important;
-  grid-template-columns: 32px max-content 1fr !important;
-  gap: 4px !important;
-  font-size: 9px !important;
-  line-height: 1.3 !important;
-}
-
-.chat-message time {
-  font-size: 8px !important;
-}
-
-#chat-form {
-  display: grid !important;
-  grid-template-columns: 1fr 38px 52px !important;
-  gap: 4px !important;
-}
-
-#chat-input {
-  min-height: 22px !important;
-  height: 22px !important;
-  font-size: 10px !important;
-  padding: 1px 5px !important;
-}
-
-#chat-counter {
-  font-size: 9px !important;
-}
-
-#chat-form button {
-  min-height: 22px !important;
-  height: 22px !important;
-  font-size: 9px !important;
-  padding: 0 4px !important;
-}
-
-.skill-button[data-skill-key] { cursor: pointer; }
-.skill-button.selected {
-  border-color: #f1c957 !important;
-  box-shadow: inset 0 0 0 1px #fff0a0, 0 0 7px rgba(255, 205, 72, .55) !important;
-}
-.skill-button.selected .skill-key { color: #fff2a5; }
-
-/* --------------------------------------------------------------------------
-   8. Responsividade em Telas Compactas e Mobile
+   10. Responsividade em Telas Compactas e Mobile
    -------------------------------------------------------------------------- */
 @media (max-width: 920px) {
   body.game-active #game {
     width: calc(100vw - 16px) !important;
-    height: calc(100vh - 190px) !important;
+    height: calc(100vh - 210px) !important;
   }
 
   body.game-active #command-dock {
@@ -1158,7 +1303,7 @@ html body #settings-panel.panel:not(.hidden) {
   }
 
   body.game-active #command-dock {
-    top: 32px !important;
+    top: 34px !important;
     right: 8px !important;
   }
 
