@@ -135,7 +135,7 @@
         <button type="button" data-command="quests" title="Abrir diário de quests (Q)"><span>❗</span><small>Q</small></button>
         <button type="button" data-command="shop" title="Abrir loja do NPC próximo"><span>⚖️</span><small>Loja</small></button>
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
-        <button type="button" id="cc-macro-button" title="Ligar/Desligar Macro (X)"><span>🤖</span><small>X</small></button>
+        <button type="button" data-command="battle" title="Alternar Lista de Batalha (B)"><span>🎯</span><small>B</small></button>
         <button type="button" data-command="settings" title="Abrir configurações"><span>⚙️</span><small>Menu</small></button>
         <button type="button" data-command="hud" title="Mostrar ou esconder painel lateral (F1)"><span>👁️</span><small>F1</small></button>
         <button type="button" data-command="close" title="Fechar janela aberta (Esc)"><span>↩️</span><small>Esc</small></button>
@@ -145,6 +145,14 @@
         <div id="minimap-panel" class="tibia-panel">
           <div class="mini-map-title">Asteria</div>
           <canvas id="minimap" width="180" height="140"></canvas>
+        </div>
+
+        <div id="battle-panel" class="tibia-panel">
+          <div class="panel-header compact">
+            <span class="eyebrow small">Batalha</span>
+            <span class="hint" id="battle-count">0 alvos</span>
+          </div>
+          <div id="battle-list"></div>
         </div>
 
         <aside id="hud">
@@ -296,6 +304,22 @@
           <button type="button" data-shop-tab="sell">Vender</button>
         </div>
         <div id="shop-list"></div>
+      </section>
+
+      <section id="corpse-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Despojos</p>
+            <h2 id="corpse-title">Corpo</h2>
+          </div>
+          <button id="close-corpse-button" class="ghost-button" type="button">Fechar</button>
+        </div>
+        <div class="corpse-wallet">
+          <span>Ouro encontrado</span>
+          <strong id="corpse-gold">0</strong>
+        </div>
+        <div id="corpse-items-grid"></div>
+        <button id="loot-all-button" class="loot-all-btn" type="button">Pegar Tudo</button>
       </section>
 
       <section id="skillbar" class="hidden"></section>

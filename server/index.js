@@ -274,6 +274,7 @@ function classAttackProficiency(player) {
 const players = new Map();
 const sockets = new Set();
 const effects = [];
+const corpses = [];
 const chat = [
   {
     id: crypto.randomUUID(),
@@ -948,29 +949,110 @@ function buyShopItem(player, npcId, itemId) {
   return true;
 }
 
-function rollLoot(player, monster) {
+function rollMonsterCorpseLoot(monster) {
   const table = Array.isArray(monster.lootTable) && monster.lootTable.length ? monster.lootTable : ["moon-herb", "mana-dew", "rune-shard"];
+  const dropped = [];
   const roll = Math.random();
   let itemId = table[Math.floor(Math.random() * table.length)];
   if (monster.elite && roll > 0.72) itemId = monster.kind === "golem" ? "golem-core" : monster.kind === "wisp" ? "wisp-orb" : "royal-gold-cache";
   else if (roll > 0.94) itemId = ["copper-ring", "bandit-dagger", "wisp-orb", "leather-armor"][Math.floor(Math.random() * 4)];
   else if (roll > 0.84) itemId = ["wooden-shield", "oak-bow", "apprentice-staff", "small-gold-pouch"][Math.floor(Math.random() * 4)];
   const item = findItemTemplate(itemId);
-  const found = addItem(player, item);
-  player.stats = { ...baseStats(), ...(player.stats || {}) };
-  if (!found) {
-    const compensation = item.rarity === "épico" ? 45 : item.rarity === "raro" ? 24 : item.rarity === "incomum" ? 12 : 6;
-    player.gold += compensation;
-    player.stats.goldEarned += compensation;
-    addHistory(player, "inventory-full", `Mochila cheia: ${item.name} foi convertido em ${compensation} ouro.`, { itemId: item.id, monster: monster.type });
-    addChat("Inventário", `${player.name} estava com a mochila cheia; ${item.name} virou ${compensation} ouro.`);
-    return { ...item, convertedGold: compensation };
+  if (item) {
+    dropped.push({
+      ...item,
+      uid: crypto.randomUUID(),
+      qty: item.stackable ? Math.max(1, Math.floor(Math.random() * (monster.elite ? 3 : 2))) : 1,
+    });
   }
-  player.stats.itemsFound += 1;
-  addHistory(player, "loot", `Encontrou ${item.icon} ${item.name}.`, { itemId: item.id, rarity: item.rarity, monster: monster.type });
-  if (item.rarity === "raro" || item.rarity === "épico") unlockAchievement(player, "rare-find", "Achado Raro", "Encontrou um item raro.");
-  addChat("Loot", `${player.name} encontrou ${item.icon} ${item.name} em ${monster.type}.`);
-  return found;
+  if (monster.elite && Math.random() < 0.65) {
+    const extraId = table[Math.floor(Math.random() * table.length)];
+    const extraItem = findItemTemplate(extraId);
+    if (extraItem) {
+      dropped.push({
+        ...extraItem,
+        uid: crypto.randomUUID(),
+        qty: 1,
+      });
+    }
+  }
+  return dropped;
+}
+
+function lootCorpse(player, corpseId, takeAll = false, itemUid = null, lootGold = false) {
+  if (!player || player.dead) return;
+  const corpse = corpses.find((c) => c.id === corpseId);
+  if (!corpse) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Corpo já se desfez" });
+    return;
+  }
+  if (Number(corpse.floor || 1) !== Number(player.floor || 1) || Math.hypot(corpse.x - player.x, corpse.y - player.y) > 150) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Muito longe do corpo" });
+    return;
+  }
+  const now = Date.now();
+  if (now < corpse.createdAt + 18_000 && corpse.killerId && corpse.killerId !== player.id) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `Pertence a ${corpse.killerName}` });
+    return;
+  }
+
+  let changed = false;
+
+  if ((takeAll || lootGold) && corpse.gold > 0) {
+    const gold = corpse.gold;
+    player.gold += gold;
+    player.stats = { ...baseStats(), ...(player.stats || {}) };
+    player.stats.goldEarned = (player.stats.goldEarned || 0) + gold;
+    corpse.gold = 0;
+    changed = true;
+    addEffect({ type: "loot", x: player.x, y: player.y, text: `+${gold} ouro` });
+    addChat("Loot", `${player.name} recolheu ${gold} ouro do corpo de ${corpse.monsterType}.`, { channel: "local" });
+  }
+
+  if (takeAll) {
+    for (const item of [...corpse.items]) {
+      if ((player.inventory || []).length >= 24) {
+        addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia" });
+        break;
+      }
+      const added = addItem(player, item);
+      if (added) {
+        corpse.items = corpse.items.filter((i) => i.uid !== item.uid);
+        player.stats = { ...baseStats(), ...(player.stats || {}) };
+        player.stats.itemsFound = (player.stats.itemsFound || 0) + 1;
+        changed = true;
+        addEffect({ type: "loot", x: player.x, y: player.y, text: `+${item.name}` });
+        addChat("Loot", `${player.name} recolheu ${item.name} de ${corpse.monsterType}.`, { channel: "local" });
+        if (item.rarity === "raro" || item.rarity === "épico") unlockAchievement(player, "rare-find", "Achado Raro", "Encontrou um item raro.");
+      }
+    }
+  } else if (itemUid) {
+    const item = corpse.items.find((i) => i.uid === itemUid);
+    if (item) {
+      if ((player.inventory || []).length >= 24) {
+        addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia" });
+      } else {
+        const added = addItem(player, item);
+        if (added) {
+          corpse.items = corpse.items.filter((i) => i.uid !== item.uid);
+          player.stats = { ...baseStats(), ...(player.stats || {}) };
+          player.stats.itemsFound = (player.stats.itemsFound || 0) + 1;
+          changed = true;
+          addEffect({ type: "loot", x: player.x, y: player.y, text: `+${item.name}` });
+          addChat("Loot", `${player.name} recolheu ${item.name} de ${corpse.monsterType}.`, { channel: "local" });
+          if (item.rarity === "raro" || item.rarity === "épico") unlockAchievement(player, "rare-find", "Achado Raro", "Encontrou um item raro.");
+        }
+      }
+    }
+  }
+
+  if (corpse.gold === 0 && corpse.items.length === 0) {
+    corpse.decayAt = Math.min(corpse.decayAt, now + 8_000);
+  }
+
+  if (changed) {
+    persistPlayer(player);
+  }
 }
 
 function processLevelUps(player) {
@@ -1038,16 +1120,32 @@ function awardKill(player, monster) {
   const xpEarned = Math.round(monster.xp * floorBonus);
   player.stats.xpEarned += xpEarned;
   const goldEarned = Math.max(1, Math.round((Number(monster.gold || 1) + Math.floor(Math.random() * (monster.elite ? 12 : 7))) * floorBonus));
-  player.stats.goldEarned += goldEarned;
   player.xp += xpEarned;
-  player.gold += goldEarned;
-  addHistory(player, "kill", `Derrotou ${monster.type} e ganhou ${xpEarned} XP e ${goldEarned} ouro.`, { monsterId: monster.id, elite: monster.elite });
+  addHistory(player, "kill", `Derrotou ${monster.type} e ganhou ${xpEarned} XP.`, { monsterId: monster.id, elite: monster.elite });
   if (player.stats.kills >= 1) unlockAchievement(player, "first-kill", "Primeira Caçada", "Derrotou o primeiro monstro.");
   if (player.stats.kills >= 10) unlockAchievement(player, "ten-kills", "Caçador da Clareira", "Derrotou 10 monstros.");
   if (player.stats.eliteKills >= 1) unlockAchievement(player, "elite-kill", "Queda do Elite", "Derrotou uma criatura elite.");
-  const found = rollLoot(player, monster);
+  const droppedItems = rollMonsterCorpseLoot(monster);
+  const now = Date.now();
+  const corpse = {
+    id: "corpse-" + crypto.randomUUID(),
+    monsterType: monster.type,
+    monsterKind: monster.kind,
+    elite: Boolean(monster.elite),
+    x: Math.round(monster.x),
+    y: Math.round(monster.y),
+    floor: Number(monster.floor || 1),
+    gold: goldEarned,
+    items: droppedItems,
+    killerId: player.id,
+    killerName: player.name,
+    createdAt: now,
+    decayAt: now + 60_000,
+  };
+  corpses.push(corpse);
   updateQuestProgress(player, monster);
-  addEffect({ type: "loot", x: monster.x, y: monster.y, text: `${found.name}${found.convertedGold ? ` virou +${found.convertedGold} ouro` : ""} · +${xpEarned} XP · +${goldEarned} ouro`, itemId: found.id, rarity: found.rarity });
+  addEffect({ type: "loot", x: monster.x, y: monster.y, text: `Despojos de ${monster.type} · +${xpEarned} XP` });
+  addChat("Combate", `${player.name} derrotou ${monster.type} (+${xpEarned} XP). Abra o corpo no chão para saquear.`, { channel: "local" });
   processLevelUps(player);
   persistPlayer(player);
 }
@@ -1462,6 +1560,10 @@ function handleCommand(player, body) {
     deleteInventoryItem(player, String(body.itemUid || ""));
     return;
   }
+  if (body.type === "loot_corpse") {
+    lootCorpse(player, String(body.corpseId || ""), Boolean(body.takeAll), body.itemUid ? String(body.itemUid) : null, Boolean(body.lootGold));
+    return;
+  }
   if (body.type === "input") setMovementIntent(player, body.dx, body.dy, Date.now(), body.destination);
   if (body.type === "floor") changeFloor(player, body.floor);
   if (player.dead && !["chat", "floor"].includes(body.type)) return;
@@ -1544,6 +1646,9 @@ function tickWorld() {
     const lifetime = effects[index].type === "loot" ? 2200 : 1300;
     if (now - effects[index].at > lifetime) effects.splice(index, 1);
   }
+  for (let index = corpses.length - 1; index >= 0; index -= 1) {
+    if (now > corpses[index].decayAt) corpses.splice(index, 1);
+  }
 
   for (const monster of monsters) {
     if (monster.hp <= 0) continue;
@@ -1599,20 +1704,44 @@ function tickWorld() {
   }
 }
 
+const AOI_RADIUS = 1350;
+
 function statePayload(viewerId = "", viewerUserId = "") {
   const viewer = players.get(viewerId);
-  const relevantMonsters = viewer
-    ? monsters.filter((monster) => Number(monster.floor || 1) === Number(viewer.floor || 1))
-    : monsters;
+  const now = Date.now();
+  let relevantMonsters = monsters;
+  let relevantPlayers = Array.from(players.values());
+  let relevantCorpses = corpses;
+  let relevantEffects = effects;
+
+  if (viewer) {
+    const viewerFloor = Number(viewer.floor || 1);
+    relevantMonsters = monsters.filter(
+      (monster) => Number(monster.floor || 1) === viewerFloor && Math.hypot(monster.x - viewer.x, monster.y - viewer.y) <= AOI_RADIUS
+    );
+    relevantCorpses = corpses.filter(
+      (corpse) => Number(corpse.floor || 1) === viewerFloor && Math.hypot(corpse.x - viewer.x, corpse.y - viewer.y) <= AOI_RADIUS
+    );
+    relevantPlayers = relevantPlayers.filter(
+      (p) => p.id === viewerId || (Number(p.floor || 1) === viewerFloor && Math.hypot(p.x - viewer.x, p.y - viewer.y) <= AOI_RADIUS)
+    );
+    relevantEffects = effects.filter(
+      (e) => !e.floor || Number(e.floor) === viewerFloor
+    );
+  }
+
   return {
     type: "state",
-    now: Date.now(),
+    now,
     world: WORLD,
-    players: Array.from(players.values()).map((player) => player.id === viewerId || (viewerUserId && player.userId === viewerUserId) ? publicPlayer(player) : publicPresence(player)),
+    players: relevantPlayers.map((player) =>
+      player.id === viewerId || (viewerUserId && player.userId === viewerUserId) ? publicPlayer(player) : publicPresence(player)
+    ),
     npcs: publicNpcs(),
     monsters: relevantMonsters,
+    corpses: relevantCorpses,
     chat,
-    effects,
+    effects: relevantEffects,
   };
 }
 

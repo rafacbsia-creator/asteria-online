@@ -67,6 +67,16 @@ const shopTabs = document.querySelector(".shop-tabs");
 const topBars = document.querySelector("#top-bars");
 const hpLabel = document.querySelector("#hp-label");
 const mpLabel = document.querySelector("#mp-label");
+const battlePanel = document.querySelector("#battle-panel");
+const battleList = document.querySelector("#battle-list");
+const battleCount = document.querySelector("#battle-count");
+const corpsePanel = document.querySelector("#corpse-panel");
+const corpseTitle = document.querySelector("#corpse-title");
+const corpseGold = document.querySelector("#corpse-gold");
+const corpseItemsGrid = document.querySelector("#corpse-items-grid");
+const lootAllButton = document.querySelector("#loot-all-button");
+const closeCorpseButton = document.querySelector("#close-corpse-button");
+let activeCorpseId = null;
 
 const statusPill = document.createElement("div");
 statusPill.className = "connection-pill hidden";
@@ -107,7 +117,7 @@ let missingPlayerStates = 0;
 let playerRecoveryPromise = null;
 let activeChatChannel = "all";
 const pendingMessages = [];
-const settings = { showSafeArea: true, showHud: true, showChat: true, showBars: true, showSkillbar: true, showSkillsPanel: false, showNames: true };
+const settings = { showSafeArea: true, showHud: true, showChat: true, showBars: true, showSkillbar: true, showSkillsPanel: false, showNames: true, showBattleList: true };
 function isAuthScreenOpen() {
   return !loginPanel.classList.contains("hidden") || !characterPanel.classList.contains("hidden");
 }
@@ -518,6 +528,7 @@ function applyWindowVisibility() {
     topBars.classList.toggle("hidden", !settings.showBars);
     skillbar.classList.toggle("hidden", !settings.showSkillbar);
     skillsPanel.classList.toggle("hidden", !settings.showSkillsPanel);
+    battlePanel?.classList.toggle("hidden", !settings.showBattleList || !settings.showHud);
   }
   showHudInput.checked = settings.showHud;
   showChatInput.checked = settings.showChat;
@@ -536,7 +547,14 @@ function syncCommandDock() {
   commandDock.querySelector('[data-command="quests"]')?.classList.toggle("active", questsOpen);
   commandDock.querySelector('[data-command="shop"]')?.classList.toggle("active", shopOpen);
   commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
+  commandDock.querySelector('[data-command="battle"]')?.classList.toggle("active", settings.showBattleList);
   commandDock.querySelector('[data-command="hud"]')?.classList.toggle("active", settings.showHud);
+}
+
+function toggleBattlePanel() {
+  settings.showBattleList = !settings.showBattleList;
+  applyWindowVisibility();
+  if (settings.showBattleList) renderBattleList();
 }
 
 function toggleInventoryPanel() {
@@ -614,6 +632,7 @@ function toggleSkillsPanel() {
 function closeTopGamePanel() {
   if (!itemContextMenu.classList.contains("hidden")) { closeItemContextMenu(); return; }
   if (!settingsPanel.classList.contains("hidden")) return settingsPanel.classList.add("hidden");
+  if (!corpsePanel.classList.contains("hidden")) { closeCorpsePanel(); return; }
   if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!questsPanel.classList.contains("hidden")) { questsOpen = false; questsPanel.classList.add("hidden"); syncCommandDock(); return; }
@@ -630,6 +649,7 @@ commandDock.addEventListener("click", (event) => {
   if (command === "quests") toggleQuestsPanel();
   if (command === "shop") toggleShopPanel();
   if (command === "skills") toggleSkillsPanel();
+  if (command === "battle") toggleBattlePanel();
   if (command === "settings") settingsPanel.classList.remove("hidden");
   if (command === "hud") { settings.showHud = !settings.showHud; applyWindowVisibility(); }
   if (command === "close") closeTopGamePanel();
@@ -736,6 +756,7 @@ async function connectSocket(isReconnect = false) {
         if (missingPlayerStates >= 3) recoverMissingPlayer();
       }
       renderHud();
+      renderBattleList();
       renderChat();
       renderInventory();
       renderSkillbar();
@@ -744,6 +765,7 @@ async function connectSocket(isReconnect = false) {
       renderShop();
       renderTopBars();
       renderSkillsPanel();
+      renderCorpsePanel();
       deathPanel.classList.toggle("hidden", !me?.dead);
     }
   });
@@ -878,6 +900,17 @@ window.addEventListener("keydown", (event) => {
 
   if (key === "q") {
     toggleQuestsPanel();
+    return;
+  }
+
+  if (key === "b") {
+    toggleBattlePanel();
+    return;
+  }
+
+  if (event.key === "Tab") {
+    event.preventDefault();
+    cycleBattleTarget();
     return;
   }
 
@@ -1068,8 +1101,21 @@ canvas.addEventListener("mousedown", (event) => {
     canvas.focus();
     return;
   }
+  const clickedCorpse = corpseAtPoint(point, 36);
+  if (clickedCorpse) {
+    const dist = Math.hypot(clickedCorpse.x - me.x, clickedCorpse.y - me.y);
+    if (dist <= 120) {
+      openCorpsePanel(clickedCorpse);
+      clickDestination = null;
+    } else {
+      setNavDestination(clickedCorpse, clickedCorpse.id);
+    }
+    pendingMouseSkill = null;
+    canvas.focus();
+    return;
+  }
   pendingMouseSkill = null;
-  clickDestination = { ...point, setAt: Date.now(), lastDistance: Infinity, stalledSince: 0 };
+  setNavDestination(point);
   canvas.focus();
 });
 
@@ -1101,8 +1147,24 @@ function sendInput() {
   }
   if (processPendingMouseSkill()) return;
   if (!clickDestination) { send({ type: "input", dx: 0, dy: 0 }); return; }
-  const distance = Math.hypot(clickDestination.x - me.x, clickDestination.y - me.y);
-  if (distance <= 12) {
+
+  const currentTarget = { x: clickDestination.x, y: clickDestination.y };
+  const distance = Math.hypot(currentTarget.x - me.x, currentTarget.y - me.y);
+
+  if (distance <= 24 && clickDestination.waypoints && clickDestination.waypoints.length > 1) {
+    clickDestination.waypoints.shift();
+    clickDestination.x = clickDestination.waypoints[0].x;
+    clickDestination.y = clickDestination.waypoints[0].y;
+    clickDestination.lastDistance = Infinity;
+    clickDestination.stalledSince = 0;
+    return;
+  }
+
+  if (distance <= 14) {
+    if (clickDestination.pendingCorpseId) {
+      const corpse = (state.corpses || []).find((c) => c.id === clickDestination.pendingCorpseId);
+      if (corpse) openCorpsePanel(corpse);
+    }
     clickDestination = null;
     send({ type: "input", dx: 0, dy: 0 });
     return;
@@ -1252,6 +1314,458 @@ function processPendingMouseSkill() {
   clickDestination = { ...(clickDestination || {}), x: point.x, y: point.y };
   send({ type: "input", dx: (point.x - me.x) / distance, dy: (point.y - me.y) / distance });
   return true;
+}
+
+function getClientColliders(floor = 1) {
+  const city = activeSettlement();
+  if (!city) return [];
+  const left = city.x - city.width / 2;
+  const right = city.x + city.width / 2;
+  const top = city.y - city.height / 2;
+  const bottom = city.y + city.height / 2;
+  const thickness = city.wallThickness || 28;
+  const gateLeft = (city.gate?.x || city.x) - (city.gate?.width || 150) / 2;
+  const gateRight = (city.gate?.x || city.x) + (city.gate?.width || 150) / 2;
+  const colliders = [
+    { x: left, y: top, width: city.width, height: thickness },
+    { x: left, y: top, width: thickness, height: city.height },
+    { x: right - thickness, y: top, width: thickness, height: city.height },
+    { x: left, y: bottom - thickness, width: gateLeft - left, height: thickness },
+    { x: gateRight, y: bottom - thickness, width: right - gateRight, height: thickness },
+  ];
+  if (globalThis.ASTERIA_REGIONS?.settlementBuildings) {
+    const buildings = globalThis.ASTERIA_REGIONS.settlementBuildings(city);
+    for (const b of buildings) {
+      colliders.push({ x: b.x, y: b.y, width: b.width, height: b.height });
+    }
+  }
+  return colliders;
+}
+
+function pointCollidesWithObstacle(x, y, radius = 16, colliders = null) {
+  const rects = colliders || getClientColliders(me?.floor || 1);
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i];
+    if (x + radius > r.x && x - radius < r.x + r.width &&
+        y + radius > r.y && y - radius < r.y + r.height) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function lineIntersectsBox(x1, y1, x2, y2, box, pad = 18) {
+  const minX = box.x - pad;
+  const maxX = box.x + box.width + pad;
+  const minY = box.y - pad;
+  const maxY = box.y + box.height + pad;
+
+  if (Math.max(x1, x2) < minX || Math.min(x1, x2) > maxX ||
+      Math.max(y1, y2) < minY || Math.min(y1, y2) > maxY) {
+    return false;
+  }
+  if (x1 >= minX && x1 <= maxX && y1 >= minY && y1 <= maxY) return true;
+  if (x2 >= minX && x2 <= maxX && y2 >= minY && y2 <= maxY) return true;
+
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  let t0 = 0;
+  let t1 = 1;
+  const p = [-dx, dx, -dy, dy];
+  const q = [x1 - minX, maxX - x1, y1 - minY, maxY - y1];
+
+  for (let i = 0; i < 4; i++) {
+    if (p[i] === 0) {
+      if (q[i] < 0) return false;
+    } else {
+      const t = q[i] / p[i];
+      if (p[i] < 0) {
+        if (t > t1) return false;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return false;
+        if (t < t1) t1 = t;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
+function isLineClear(x1, y1, x2, y2, colliders) {
+  for (let i = 0; i < colliders.length; i++) {
+    if (lineIntersectsBox(x1, y1, x2, y2, colliders[i], 18)) return false;
+  }
+  return true;
+}
+
+function findPath(start, goal, colliders) {
+  if (isLineClear(start.x, start.y, goal.x, goal.y, colliders)) {
+    return [goal];
+  }
+
+  const nodes = [start];
+  const cornerPad = 26;
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i];
+    const pts = [
+      { x: c.x - cornerPad, y: c.y - cornerPad },
+      { x: c.x + c.width + cornerPad, y: c.y - cornerPad },
+      { x: c.x + c.width + cornerPad, y: c.y + c.height + cornerPad },
+      { x: c.x - cornerPad, y: c.y + c.height + cornerPad },
+    ];
+    for (const pt of pts) {
+      if (!pointCollidesWithObstacle(pt.x, pt.y, 14, colliders)) {
+        nodes.push(pt);
+      }
+    }
+  }
+  nodes.push(goal);
+
+  const n = nodes.length;
+  const startIndex = 0;
+  const goalIndex = n - 1;
+
+  const dist = new Array(n).fill(Infinity);
+  const prev = new Array(n).fill(-1);
+  const visited = new Uint8Array(n);
+  dist[startIndex] = 0;
+
+  for (let step = 0; step < n; step++) {
+    let u = -1;
+    let bestF = Infinity;
+    for (let i = 0; i < n; i++) {
+      if (!visited[i] && dist[i] < Infinity) {
+        const h = Math.hypot(nodes[i].x - goal.x, nodes[i].y - goal.y);
+        const f = dist[i] + h;
+        if (f < bestF) {
+          bestF = f;
+          u = i;
+        }
+      }
+    }
+    if (u === -1 || u === goalIndex) break;
+    visited[u] = 1;
+
+    for (let v = 0; v < n; v++) {
+      if (visited[v] || u === v) continue;
+      if (isLineClear(nodes[u].x, nodes[u].y, nodes[v].x, nodes[v].y, colliders)) {
+        const edgeDist = Math.hypot(nodes[u].x - nodes[v].x, nodes[u].y - nodes[v].y);
+        const alt = dist[u] + edgeDist;
+        if (alt < dist[v]) {
+          dist[v] = alt;
+          prev[v] = u;
+        }
+      }
+    }
+  }
+
+  if (dist[goalIndex] === Infinity) {
+    return [goal];
+  }
+
+  const path = [];
+  let curr = goalIndex;
+  while (curr !== -1) {
+    path.push(nodes[curr]);
+    curr = prev[curr];
+  }
+  path.reverse();
+
+  if (path.length > 2) {
+    const smoothed = [path[0]];
+    let idx = 0;
+    while (idx < path.length - 1) {
+      let nextIdx = path.length - 1;
+      while (nextIdx > idx + 1) {
+        if (isLineClear(path[idx].x, path[idx].y, path[nextIdx].x, path[nextIdx].y, colliders)) {
+          break;
+        }
+        nextIdx--;
+      }
+      smoothed.push(path[nextIdx]);
+      idx = nextIdx;
+    }
+    return smoothed.slice(1);
+  }
+
+  return path.slice(1);
+}
+
+function setNavDestination(target, pendingCorpseId = null) {
+  if (!me) return;
+  const colliders = getClientColliders(Number(me.floor || 1));
+  const start = { x: me.x, y: me.y };
+  const goal = { x: target.x, y: target.y };
+  const waypoints = findPath(start, goal, colliders);
+  clickDestination = {
+    x: waypoints[0]?.x ?? goal.x,
+    y: waypoints[0]?.y ?? goal.y,
+    goalX: goal.x,
+    goalY: goal.y,
+    waypoints,
+    pendingCorpseId,
+    setAt: Date.now(),
+    lastDistance: Infinity,
+    stalledSince: 0,
+  };
+}
+
+function getVisibleTargets(range = 520) {
+  if (!me || me.dead) return [];
+  const currentFloor = Number(me.floor || 1);
+  const monsters = (state.monsters || [])
+    .filter((m) => !m.dead && m.hp > 0 && Number(m.floor || 1) === currentFloor)
+    .map((m) => ({
+      id: m.id,
+      name: m.type,
+      kind: m.kind,
+      elite: Boolean(m.elite),
+      hp: m.hp,
+      maxHp: m.maxHp,
+      x: m.x,
+      y: m.y,
+      distance: Math.hypot(m.x - me.x, m.y - me.y),
+      isPlayer: false,
+    }))
+    .filter((entry) => entry.distance <= range);
+
+  let pvpEnemies = [];
+  if (me.pvpEnabled && !me.inSafeArea) {
+    pvpEnemies = (state.players || [])
+      .filter((p) => p.id !== me.id && !p.dead && p.hp > 0 && p.pvpEnabled && Number(p.floor || 1) === currentFloor)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        kind: p.className,
+        elite: false,
+        hp: p.hp,
+        maxHp: p.maxHp,
+        x: p.x,
+        y: p.y,
+        distance: Math.hypot(p.x - me.x, p.y - me.y),
+        isPlayer: true,
+      }))
+      .filter((entry) => entry.distance <= range);
+  }
+
+  return [...monsters, ...pvpEnemies].sort((a, b) => a.distance - b.distance);
+}
+
+function cycleBattleTarget() {
+  const targets = getVisibleTargets();
+  if (!targets.length) {
+    combatTargetId = null;
+    renderBattleList();
+    return;
+  }
+  const currentIndex = targets.findIndex((t) => t.id === combatTargetId);
+  const nextIndex = (currentIndex + 1) % targets.length;
+  combatTargetId = targets[nextIndex].id;
+  renderBattleList();
+}
+
+function battleHpColor(pct) {
+  if (pct > 65) return "#2ecc71";
+  if (pct > 30) return "#f1c40f";
+  if (pct > 10) return "#e67e22";
+  return "#e74c3c";
+}
+
+function renderBattleList() {
+  if (!battleList || !battlePanel || battlePanel.classList.contains("hidden")) return;
+  const targets = getVisibleTargets();
+  if (battleCount) {
+    battleCount.textContent = `${targets.length} alvo${targets.length === 1 ? "" : "s"}`;
+  }
+  if (!targets.length) {
+    battleList.innerHTML = `<div class="battle-empty">Nenhum alvo próximo</div>`;
+    return;
+  }
+  battleList.innerHTML = targets
+    .map((target) => {
+      const hpPct = Math.max(0, Math.min(100, Math.round((target.hp / target.maxHp) * 100)));
+      const color = battleHpColor(hpPct);
+      const isLocked = target.id === combatTargetId;
+      const icon = target.isPlayer ? "⚔️" : (target.elite ? "👑" : "💀");
+      const title = `${target.name}${target.elite ? " (Elite)" : ""}`;
+      return `
+        <div class="battle-row ${isLocked ? "target-locked" : ""}" data-target-id="${target.id}" title="${escapeHtml(title)} - ${target.hp}/${target.maxHp} HP">
+          <span class="battle-icon">${icon}</span>
+          <div class="battle-info">
+            <span class="battle-name">${escapeHtml(target.name)}${target.elite ? " ⭐" : ""}</span>
+            <div class="battle-hp-bar">
+              <span style="width:${hpPct}%; background:${color}"></span>
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+battleList?.addEventListener("click", (event) => {
+  const row = event.target.closest(".battle-row");
+  if (!row) return;
+  const targetId = row.dataset.targetId;
+  combatTargetId = combatTargetId === targetId ? null : targetId;
+  renderBattleList();
+});
+
+function corpseAtPoint(point, radius = 36) {
+  if (!state.corpses || !me) return null;
+  const currentFloor = Number(me.floor || 1);
+  return state.corpses.find(
+    (c) => Number(c.floor || 1) === currentFloor && Math.hypot(c.x - point.x, c.y - point.y) <= radius
+  );
+}
+
+function openCorpsePanel(corpse) {
+  if (!corpse) return;
+  activeCorpseId = corpse.id;
+  corpsePanel.classList.remove("hidden");
+  renderCorpsePanel();
+}
+
+function closeCorpsePanel() {
+  activeCorpseId = null;
+  corpsePanel.classList.add("hidden");
+}
+
+function renderCorpsePanel() {
+  if (!activeCorpseId || !corpsePanel || corpsePanel.classList.contains("hidden")) return;
+  const corpse = (state.corpses || []).find((c) => c.id === activeCorpseId);
+  if (!corpse) {
+    closeCorpsePanel();
+    return;
+  }
+  corpseTitle.textContent = `Despojos: ${corpse.monsterType}`;
+  corpseGold.textContent = `${corpse.gold || 0}🪙`;
+
+  const items = corpse.items || [];
+  if (!items.length && !corpse.gold) {
+    corpseItemsGrid.innerHTML = `<div style="grid-column: 1 / -1; font-size: 10px; color: #7d8783; font-style: italic; text-align: center; padding: 12px 0;">Corpo vazio</div>`;
+    lootAllButton.disabled = true;
+    lootAllButton.style.opacity = "0.5";
+    return;
+  }
+
+  lootAllButton.disabled = false;
+  lootAllButton.style.opacity = "1";
+
+  if (!items.length) {
+    corpseItemsGrid.innerHTML = `<div style="grid-column: 1 / -1; font-size: 10px; color: #d6b45e; text-align: center; padding: 12px 0;">Apenas ouro restante</div>`;
+    return;
+  }
+
+  corpseItemsGrid.innerHTML = items
+    .map((item) => {
+      const rarityClass = item.rarity ? `rarity-${item.rarity.toLowerCase()}` : "rarity-comum";
+      const iconMarkup = globalThis.ASTERIA_ITEMS?.markup
+        ? globalThis.ASTERIA_ITEMS.markup(item, "inventory-atlas-icon")
+        : `<span class="inventory-icon">${escapeHtml(item.icon || "📦")}</span>`;
+      const qtyBadge = item.qty && Number(item.qty) > 1 ? `<span class="inventory-qty">${item.qty}</span>` : "";
+      return `
+        <div class="inventory-slot ${rarityClass}" data-corpse-item-uid="${item.uid}" title="${escapeHtml(item.name)} (Clique para recolher)">
+          ${iconMarkup}
+          ${qtyBadge}
+        </div>
+      `;
+    })
+    .join("");
+}
+
+closeCorpseButton?.addEventListener("click", closeCorpsePanel);
+
+lootAllButton?.addEventListener("click", () => {
+  if (!activeCorpseId) return;
+  send({ type: "loot_corpse", corpseId: activeCorpseId, takeAll: true });
+});
+
+corpseItemsGrid?.addEventListener("click", (event) => {
+  const slot = event.target.closest("[data-corpse-item-uid]");
+  if (!slot || !activeCorpseId) return;
+  send({ type: "loot_corpse", corpseId: activeCorpseId, itemUid: slot.dataset.corpseItemUid });
+});
+
+corpseGold?.parentElement?.addEventListener("click", () => {
+  if (!activeCorpseId) return;
+  send({ type: "loot_corpse", corpseId: activeCorpseId, lootGold: true });
+});
+
+function checkActiveCorpseDistance() {
+  if (!activeCorpseId || !me) return;
+  const corpse = (state.corpses || []).find((c) => c.id === activeCorpseId);
+  if (!corpse || Number(corpse.floor || 1) !== Number(me.floor || 1) || Math.hypot(corpse.x - me.x, corpse.y - me.y) > 170) {
+    closeCorpsePanel();
+  }
+}
+
+function drawCorpse(corpse) {
+  const p = toScreen(corpse);
+  if (p.x < -60 || p.x > canvas.width + 60 || p.y < -60 || p.y > canvas.height + 60) return;
+
+  const hasLoot = (corpse.gold || 0) > 0 || (corpse.items && corpse.items.length > 0);
+  const isSelected = activeCorpseId === corpse.id;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + 4, 18, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = corpse.elite ? "#8c6b2d" : "#5a5048";
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y, 14, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = corpse.elite ? "#d4af37" : "#2d2621";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.strokeStyle = "#ded5c5";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(p.x - 6, p.y - 2);
+  ctx.lineTo(p.x + 6, p.y + 2);
+  ctx.moveTo(p.x - 4, p.y + 3);
+  ctx.lineTo(p.x + 4, p.y - 3);
+  ctx.stroke();
+
+  if (hasLoot) {
+    const pulse = 0.8 + 0.2 * Math.sin(Date.now() / 250);
+    ctx.fillStyle = "#ffd666";
+    ctx.beginPath();
+    ctx.arc(p.x + 8, p.y - 8, 4 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#b38600";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.font = "bold 9px Verdana, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("💰", p.x + 8, p.y - 12);
+  }
+
+  if (isSelected) {
+    ctx.strokeStyle = "#ffe066";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 20, 12, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  const dist = me ? Math.hypot(corpse.x - me.x, corpse.y - me.y) : 999;
+  if (dist < 140 || isSelected) {
+    ctx.font = "bold 9px Verdana, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(0,0,0,0.7)";
+    ctx.fillText(corpse.monsterType, p.x + 1, p.y - 17);
+    ctx.fillStyle = hasLoot ? "#ffeb99" : "#a89f91";
+    ctx.fillText(corpse.monsterType, p.x, p.y - 18);
+  }
+
+  ctx.restore();
 }
 
 function renderTopBars() {
@@ -1621,6 +2135,7 @@ function drawWorld() {
     drawCitadelWalls();
     activeSettlementDecor().forEach(drawDecor);
     state.effects?.forEach(drawEffectUnder);
+    (state.corpses || []).filter((corpse) => Number(corpse.floor || 1) === Number(me?.floor || 1)).forEach((corpse) => { try { drawCorpse(corpse); } catch (error) { console.warn("Corpse draw failed", error); } });
     (state.npcs || []).filter((npc) => Number(npc.floor || 1) === Number(me?.floor || 1)).forEach((npc) => { try { drawNpc(npc); } catch (error) { console.warn("NPC draw failed", error); } });
     (state.monsters || []).filter((monster) => Number(monster.floor || 1) === Number(me?.floor || 1)).forEach((monster) => { try { drawMonster(monster); } catch (error) { console.warn("Monster draw failed", error); } });
     (state.players || []).filter((playerItem) => Number(playerItem.floor || 1) === Number(me?.floor || 1)).forEach((playerItem) => { try { drawPlayer(playerItem); } catch (error) { console.warn("Player draw failed", error); } });
@@ -1679,6 +2194,23 @@ function drawGrid(width, height) {
 
 function drawMouseDestination() {
   if (!clickDestination) return;
+
+  if (clickDestination.waypoints && clickDestination.waypoints.length > 1 && me) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255, 214, 92, 0.4)";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    const p0 = toScreen(me);
+    ctx.moveTo(p0.x, p0.y);
+    for (const wp of clickDestination.waypoints) {
+      const p = toScreen(wp);
+      ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
   const point = toScreen(clickDestination);
   const pulse = 0.55 + Math.sin(performance.now() / 120) * 0.2;
   ctx.save();
@@ -2781,6 +3313,7 @@ function loop() {
     ensureGameModeIntegrity();
     processCC();
     processCombatTarget();
+    checkActiveCorpseDistance();
     drawWorld();
   } catch (error) {
     console.error("Loop de renderização falhou", error);

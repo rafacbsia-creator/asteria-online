@@ -251,6 +251,7 @@ async function main() {
   if (moved.player?.direction !== "east") throw new Error("Direção visual do personagem não acompanhou o movimento.");
 
   const state = await fetchJson("/api/state");
+  if (!Array.isArray(state.corpses)) throw new Error("Estado do mundo não trouxe lista de corpos.");
   if (!Array.isArray(state.monsters) || state.monsters.length === 0) throw new Error("Estado do mundo não trouxe monstros.");
   const monsterKinds = new Set(state.monsters.map((monster) => monster.kind));
   if (!["boar", "wolf", "spider", "bandit", "wisp", "golem"].every((kind) => monsterKinds.has(kind))) throw new Error("O mundo não trouxe todas as famílias de oponentes.");
