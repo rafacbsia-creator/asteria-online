@@ -1200,15 +1200,21 @@ function sendInput() {
     send({ type: "input", dx: 0, dy: 0 });
     return;
   }
-  if (distance >= clickDestination.lastDistance - 0.5) {
-    clickDestination.stalledSince ||= Date.now();
-    if (Date.now() - clickDestination.stalledSince > 900) {
-      clickDestination = null;
-      send({ type: "input", dx: 0, dy: 0 });
-      return;
-    }
-  } else {
-    clickDestination.stalledSince = 0;
+  const now = Date.now();
+  if (clickDestination.lastMeX === undefined) {
+    clickDestination.lastMeX = me.x;
+    clickDestination.lastMeY = me.y;
+    clickDestination.lastMovedAt = now;
+  }
+  const movedDist = Math.hypot(me.x - clickDestination.lastMeX, me.y - clickDestination.lastMeY);
+  if (movedDist > 3.5) {
+    clickDestination.lastMeX = me.x;
+    clickDestination.lastMeY = me.y;
+    clickDestination.lastMovedAt = now;
+  } else if (now - clickDestination.lastMovedAt > 2200) {
+    clickDestination = null;
+    send({ type: "input", dx: 0, dy: 0 });
+    return;
   }
   clickDestination.lastDistance = distance;
   send({ type: "input", dx: (clickDestination.x - me.x) / distance, dy: (clickDestination.y - me.y) / distance, destination: { x: clickDestination.x, y: clickDestination.y } });
@@ -3731,12 +3737,13 @@ function updateBot() {
   }
 
   // 3. Se estiver na Cidade / Área Segura, sair pelo portão principal
+  // 3. Se estiver na Cidade / Área Segura, sair pelo portão sul
   if (me.inSafeArea) {
     const city = activeSettlement();
     if (city) {
-      const gateY = city.y + (city.height || 420) / 2 + 50;
+      const gateY = city.y + (city.height || 510) / 2 + 80;
       const exitGate = { x: city.x, y: gateY };
-      if (Math.hypot(me.x - exitGate.x, me.y - exitGate.y) > 40) {
+      if (Math.hypot(me.x - exitGate.x, me.y - exitGate.y) > 25) {
         botStatus = "Saindo da cidade para o campo de caça...";
         updateBotStatusUi();
         setBotNavDestination(exitGate);
@@ -3785,13 +3792,12 @@ function updateBot() {
     .sort((a, b) => a.dist - b.dist);
 
   if (floorMonsters.length === 0) {
-    botStatus = "Sem monstros no andar...";
+    const huntRegions = globalThis.ASTERIA_REGIONS?.regions(currentFloor) || [];
+    const targetRegion = huntRegions[0] || { x: 1050, y: 2250 };
+    botStatus = "Patrulhando campos de caça...";
     combatTargetId = null;
-    if (clickDestination) {
-      clickDestination = null;
-      send({ type: "input", dx: 0, dy: 0 });
-    }
     updateBotStatusUi();
+    setBotNavDestination(targetRegion);
     return;
   }
 
@@ -3819,14 +3825,15 @@ function updateBot() {
   }
 
   const isRanged = me.className === "Patrulheiro" || me.className === "Arcanista";
-  const attackRange = isRanged ? 140 : 82;
+  const attackRange = isRanged ? 140 : 78;
+  const chaseRange = attackRange + 25;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
 
-  if (dist > attackRange) {
+  if (dist > chaseRange) {
     botStatus = `Aproximando de ${target.type}...`;
     updateBotStatusUi();
     const angle = Math.atan2(target.y - me.y, target.x - me.x);
-    const stopOffset = isRanged ? 100 : 50;
+    const stopOffset = isRanged ? 95 : 45;
     const destX = Math.round(target.x - Math.cos(angle) * stopOffset);
     const destY = Math.round(target.y - Math.sin(angle) * stopOffset);
     setBotNavDestination({ x: destX, y: destY });
