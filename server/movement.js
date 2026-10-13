@@ -27,8 +27,9 @@ function advanceMovement(player, elapsedMs, now, world, collides) {
   const length = Math.hypot(dx, dy);
   if (!length) { player.movingUntil = 0; return; }
   const bonus = Number(player.equipment?.montaria?.speedBonus || 0);
-  const speed = ((now < (player.status?.speedUntil || 0) ? 28 : 18)
-    + (Number.isFinite(bonus) ? clamp(bonus, 0, 100) : 0)) / 55;
+  const isSlowed = now < (player.status?.slowedUntil || 0);
+  const baseSpeed = (now < (player.status?.speedUntil || 0) ? 28 : 18) * (isSlowed ? 0.65 : 1);
+  const speed = (baseSpeed + (Number.isFinite(bonus) ? clamp(bonus, 0, 100) : 0)) / 55;
   const distance = Math.min(remaining, speed * clamp(elapsedMs, 0, 100));
   const steps = Math.ceil(distance / 8);
   const oldX = player.x;

@@ -31,18 +31,22 @@ const WORLD = {
     name: "Cidadela Lunar",
   },
   floors: [
-    { id: 1, name: "Andar 1 · Cidadela Lunar", danger: "Baixo", spawn: { x: 1180, y: 840 }, settlement: { x: 1180, y: 840, width: 780, height: 510, name: "Cidadela Lunar", theme: "lunar" } },
-    { id: 2, name: "Andar 2 · Vila do Bosque", danger: "Médio", spawn: { x: 1720, y: 1050 }, settlement: { x: 1720, y: 1050, width: 780, height: 510, name: "Vila Raiz-Funda", theme: "forest" } },
-    { id: 3, name: "Andar 3 · Fortaleza em Ruínas", danger: "Alto", spawn: { x: 1040, y: 1260 }, settlement: { x: 1040, y: 1260, width: 780, height: 510, name: "Bastião de Cinza", theme: "ruins" } },
-    { id: 4, name: "Andar 4 · Cripta Ancestral", danger: "Elite", spawn: { x: 2060, y: 980 }, settlement: { x: 2060, y: 980, width: 780, height: 510, name: "Santuário Ancestral", theme: "crypt" } },
+    { id: 1, name: "Andar 1 · Cidadela Lunar", danger: "Baixo", reqLevel: 1, spawn: { x: 1180, y: 840 }, portal: { x: 1180, y: 1160, targetFloor: 2, reqLevel: 8 }, returnPortal: null, settlement: { x: 1180, y: 840, width: 780, height: 510, name: "Cidadela Lunar", theme: "lunar" }, lore: "O refúgio dos Filhos da Lua sob a proteção dos muros ancestrais." },
+    { id: 2, name: "Andar 2 · Vila do Bosque", danger: "Médio", reqLevel: 8, spawn: { x: 1720, y: 1050 }, portal: { x: 1720, y: 1370, targetFloor: 3, reqLevel: 16 }, returnPortal: { x: 1720, y: 730, targetFloor: 1 }, settlement: { x: 1720, y: 1050, width: 780, height: 510, name: "Vila Raiz-Funda", theme: "forest" }, lore: "Árvores milenares cujas raízes sussurram avisos sobre o avanço da teia sombria." },
+    { id: 3, name: "Andar 3 · Fortaleza em Ruínas", danger: "Alto", reqLevel: 16, spawn: { x: 1040, y: 1260 }, portal: { x: 1040, y: 1580, targetFloor: 4, reqLevel: 24 }, returnPortal: { x: 1040, y: 940, targetFloor: 2 }, settlement: { x: 1040, y: 1260, width: 780, height: 510, name: "Bastião de Cinza", theme: "ruins" }, lore: "Vestígios de uma fortaleza que ruiu quando o fogo dos saqueadores consumiu a cidadela." },
+    { id: 4, name: "Andar 4 · Cripta Ancestral", danger: "Elite", reqLevel: 24, spawn: { x: 2060, y: 980 }, portal: { x: 2060, y: 1300, targetFloor: 5, reqLevel: 35 }, returnPortal: { x: 2060, y: 660, targetFloor: 3 }, settlement: { x: 2060, y: 980, width: 780, height: 510, name: "Santuário Ancestral", theme: "crypt" }, lore: "Mausoléu dos primeiros arcanistas de Asteria, guardado por golens petrificados." },
+    { id: 5, name: "Andar 5 · Cavernas de Cristal", danger: "Místico", reqLevel: 35, spawn: { x: 1240, y: 1420 }, portal: { x: 1240, y: 1740, targetFloor: 6, reqLevel: 48 }, returnPortal: { x: 1240, y: 1100, targetFloor: 4 }, settlement: { x: 1240, y: 1420, width: 780, height: 510, name: "Posto dos Cristais", theme: "crystal" }, lore: "Minas profundas irradiando luz de ametista onde espectros cósmicos vagueiam." },
+    { id: 6, name: "Andar 6 · Forja do Dragão", danger: "Extremo", reqLevel: 48, spawn: { x: 1980, y: 1100 }, portal: null, returnPortal: { x: 1980, y: 780, targetFloor: 5 }, settlement: { x: 1980, y: 1100, width: 780, height: 510, name: "Bastião das Chamas", theme: "magma" }, lore: "O coração ardente do mundo, lar de dracos ancestrais e do tirano primordial Vulcanus." },
   ],
 };
 
 const QUEST_DEFINITIONS = [
   { id: "citadel-patrol", title: "Patrulha da Cidadela", description: "Derrote criaturas próximas aos muros da Cidadela Lunar.", floor: 1, target: 5, kinds: ["boar", "wolf"], reward: { xp: 90, gold: 75, itemId: "moon-herb", qty: 2 } },
-  { id: "forest-roots", title: "Raízes do Bosque", description: "Proteja a Vila Raiz-Funda das criaturas sombrias.", floor: 2, target: 7, kinds: ["wolf", "spider", "bandit"], reward: { xp: 190, gold: 150, itemId: "mana-dew", qty: 2 } },
-  { id: "ashes-of-the-bastion", title: "Cinzas do Bastião", description: "Limpe as ruínas e recupere a rota dos mercadores.", floor: 3, target: 9, kinds: ["spider", "bandit", "wisp"], reward: { xp: 330, gold: 260, itemId: "small-gold-pouch", qty: 2 } },
-  { id: "ancestral-awakening", title: "Despertar Ancestral", description: "Vença os guardiões da cripta e encerre o ritual.", floor: 4, target: 5, kinds: ["bandit", "wisp", "golem"], reward: { xp: 560, gold: 440, itemId: "royal-gold-cache", qty: 1 } },
+  { id: "forest-roots", title: "Raízes do Bosque", description: "Proteja a Vila Raiz-Funda das criaturas sombrias.", floor: 2, target: 7, kinds: ["wolf", "spider", "bandit"], reward: { xp: 220, gold: 150, itemId: "mana-dew", qty: 2 } },
+  { id: "ashes-of-the-bastion", title: "Cinzas do Bastião", description: "Limpe as ruínas e recupere a rota dos mercadores.", floor: 3, target: 9, kinds: ["spider", "bandit", "wisp"], reward: { xp: 480, gold: 260, itemId: "small-gold-pouch", qty: 2 } },
+  { id: "ancestral-awakening", title: "Despertar Ancestral", description: "Vença os guardiões da cripta e encerre o ritual.", floor: 4, target: 8, kinds: ["bandit", "wisp", "golem"], reward: { xp: 850, gold: 440, itemId: "royal-gold-cache", qty: 1 } },
+  { id: "crystal-specters", title: "Ressonância Cristalina", description: "Expulse os espectros abissais das cavernas de quartzo.", floor: 5, target: 10, kinds: ["spider", "wisp", "specter"], reward: { xp: 1400, gold: 650, itemId: "crystal-dagger", qty: 1 } },
+  { id: "drake-dominion", title: "O Fogo do Tirano", description: "Enfrente as feras do magma e desafie as chamas de Vulcanus.", floor: 6, target: 12, kinds: ["golem", "wisp", "drake"], reward: { xp: 2400, gold: 1100, itemId: "fire-sword", qty: 1 } },
 ];
 
 function baseQuests(saved = {}) {
@@ -134,6 +138,9 @@ const ITEM_POOL = [
   { id: "mount-pig", name: "Porco Rúnico", icon: "🐖", rarity: "comum", kind: "equipamento", equipSlot: "montaria", speedBonus: 4, usable: true, bonus: "+4 velocidade", text: "Clique para montar." },
   { id: "mount-horse", name: "Cavalo de Batalha", icon: "🐎", rarity: "incomum", kind: "equipamento", equipSlot: "montaria", speedBonus: 8, maxHpBonus: 10, usable: true, bonus: "+8 velocidade, +10 vida", text: "Clique para montar." },
   { id: "mount-fenrir", name: "Fenrir Sombrio", icon: "🐺", rarity: "épico", kind: "equipamento", equipSlot: "montaria", speedBonus: 14, maxHpBonus: 20, damageBonus: 4, usable: true, bonus: "+14 veloc., +20 vida, +4 dano", text: "Clique para montar uma fera das sombras." },
+  { id: "crystal-dagger", name: "Adaga de Cristal", icon: "🗡️", rarity: "épico", kind: "equipamento", equipSlot: "arma", damageBonus: 10, usable: true, bonus: "+10 dano", text: "Lâmina lapidada em ametista pura com alto poder de corte." },
+  { id: "crystal-armor", name: "Armadura de Quartzo", icon: "🥋", rarity: "épico", kind: "equipamento", equipSlot: "peitoral", maxHpBonus: 50, shieldBonus: 30, usable: true, bonus: "+50 vida, +30 escudo", text: "Peitoral brilhante imbuído com energias das profundezas." },
+  { id: "drake-heart", name: "Coração de Vulcanus", icon: "💎", rarity: "lendário", kind: "equipamento", equipSlot: "amuleto", maxHpBonus: 60, manaBonus: 35, damageBonus: 6, usable: true, bonus: "+60 vida, +35 mana, +6 dano", text: "Amuleto que pulsa com o calor infinito do tirano astral." },
 ];
 
 const MONSTER_TYPES = [
@@ -143,6 +150,8 @@ const MONSTER_TYPES = [
   { id: "bandit", name: "Saqueador da Trilha", eliteName: "Capitão Saqueador", hp: 58, damage: 11, xp: 22, gold: [12, 22], speed: 1.2, loot: ["bandit-dagger", "oak-bow", "leather-armor", "oriharukon-dust"] },
   { id: "wisp", name: "Fogo-Fátuo", eliteName: "Fogo-Fátuo Ancião", hp: 30, damage: 12, xp: 24, gold: [10, 18], speed: 1.75, loot: ["wisp-orb", "mana-dew", "apprentice-staff", "spider-silk"] },
   { id: "golem", name: "Golem de Pedra", eliteName: "Golem Ancestral", hp: 86, damage: 14, xp: 34, gold: [18, 32], speed: 0.72, loot: ["golem-core", "moon-helm", "royal-gold-cache", "lac-dust"] },
+  { id: "specter", name: "Espectro Abissal", eliteName: "Val'Karis, o Arauto", hp: 110, damage: 17, xp: 48, gold: [22, 42], speed: 1.45, loot: ["crystal-dagger", "wisp-orb", "mana-dew", "oriharukon-dust"] },
+  { id: "drake", name: "Draco de Magma", eliteName: "Vulcanus, o Tirano", hp: 185, damage: 24, xp: 80, gold: [40, 85], speed: 1.25, loot: ["fire-sword", "drake-heart", "royal-gold-cache", "lac-dust"] },
 ];
 
 function loadJsonFile(file, label) {
@@ -275,6 +284,7 @@ const players = new Map();
 const sockets = new Set();
 const effects = [];
 const corpses = [];
+const telegraphs = [];
 const chat = [
   {
     id: crypto.randomUUID(),
@@ -303,6 +313,14 @@ const npcs = [
   { id: "keeper-dor", name: "Dor", role: "Guardião da Cripta", x: 2270, y: 1025, floor: 4, direction: "west", text: "Os golens protegem tesouros antigos, mas cobram um preço alto." },
   { id: "merchant-vesper", name: "Vesper", role: "Mercador Ancestral", x: 1850, y: 990, floor: 4, direction: "east", shop: "ancestral", text: "Tesouros antigos exigem preparo. Escolha recursos fortes com cuidado." },
   { id: "warden-mor", name: "Mor", role: "Guarda do Portão Sul", x: 2060, y: 1155, floor: 4, direction: "north", text: "Este é o último abrigo antes do coração da cripta." },
+  { id: "sage-thalor", name: "Thalor", role: "Sábio dos Cristais", x: 1240, y: 1285, floor: 5, direction: "south", text: "As ressonâncias de ametista neste abismo guardam energias puras, mas atraem espectros hostis." },
+  { id: "artisan-kael", name: "Kael", role: "Lapidador Arcano", x: 1450, y: 1455, floor: 5, direction: "west", text: "Traga lascas puras de quartzo e poeiras de refinação para moldar armas afiadas." },
+  { id: "merchant-zephyr", name: "Zephyr", role: "Mercador Abissal", x: 1030, y: 1430, floor: 5, direction: "east", shop: "crystal", text: "Negocio os tesouros raros das profundezas de quartzo e proteções místicas." },
+  { id: "warden-kaelen", name: "Kaelen", role: "Guarda do Abismo", x: 1240, y: 1595, floor: 5, direction: "north", text: "Cuidado ao avançar: adiante a luz dos cristais enfraquece e os espectros caçam nas sombras." },
+  { id: "warlord-ignis", name: "Ignis", role: "Senhor do Magma", x: 1980, y: 965, floor: 6, direction: "south", text: "Você alcançou a Forja Primordial. Apenas guerreiros lendários sobrevivem ao calor de Vulcanus." },
+  { id: "smith-volkan", name: "Volkan", role: "Mestre da Forja Astral", x: 2190, y: 1135, floor: 6, direction: "west", text: "Aqui nascem as lâminas mais letais de Asteria. O fogo consome os fracos." },
+  { id: "merchant-cinder", name: "Cinder", role: "Mercador das Cinzas", x: 1770, y: 1110, floor: 6, direction: "east", shop: "magma", text: "Vendo relíquias forjadas no fogo eterno e o lendário Coração do Tirano." },
+  { id: "warden-pyro", name: "Pyro", role: "Sentinela da Forja", x: 1980, y: 1275, floor: 6, direction: "north", text: "Além deste ponto, o solo ferve sob a cólera de dracos ancestrais." },
 ];
 
 const SHOP_CATALOGS = {
@@ -332,6 +350,20 @@ const SHOP_CATALOGS = {
     { itemId: "alpha-claw", price: 360 },
     { itemId: "golem-core", price: 420 },
     { itemId: "mount-fenrir", price: 6500 },
+  ],
+  crystal: [
+    { itemId: "moon-herb", price: 25 },
+    { itemId: "mana-dew", price: 28 },
+    { itemId: "crystal-dagger", price: 720 },
+    { itemId: "crystal-armor", price: 980 },
+    { itemId: "oriharukon-dust", price: 250 },
+  ],
+  magma: [
+    { itemId: "moon-herb", price: 30 },
+    { itemId: "mana-dew", price: 35 },
+    { itemId: "drake-heart", price: 2400 },
+    { itemId: "lac-dust", price: 600 },
+    { itemId: "fire-sword", price: 12000 },
   ],
 };
 
@@ -513,13 +545,13 @@ function deleteSavedCharacter(userId, key, name, className, accountName = "") {
   return character;
 }
 function createMonster(number) {
-  const floor = ((number - 1) % 4) + 1;
-  const region = mapRegions.regions(floor)[Math.floor((number - 1) / 4) % 3];
+  const floor = ((number - 1) % 6) + 1;
+  const region = mapRegions.regions(floor)[Math.floor((number - 1) / 6) % 3];
   const allowed = region.kinds;
-  const poolIndex = Math.floor((number - 1) / 4) % allowed.length;
+  const poolIndex = Math.floor((number - 1) / 6) % allowed.length;
   const archetype = MONSTER_TYPES.find((item) => item.id === allowed[poolIndex]) || MONSTER_TYPES[0];
-  const elite = floor === 4 || number % 8 === 0 || archetype.id === "golem";
-  const floorScale = (1 + (floor - 1) * 0.32) * region.scale;
+  const elite = floor >= 5 || number % 7 === 0 || archetype.id === "golem" || archetype.id === "specter" || archetype.id === "drake";
+  const floorScale = (1 + (floor - 1) * 0.35) * region.scale;
   const hp = Math.round(archetype.hp * floorScale * (elite ? 1.55 : 1));
   const goldMin = archetype.gold?.[0] || 3;
   const goldMax = archetype.gold?.[1] || goldMin + 4;
@@ -549,6 +581,7 @@ function createMonster(number) {
     dir: Math.random() * Math.PI * 2,
     nextTurn: Date.now() + Math.random() * 3000,
     nextAttackAt: 0,
+    nextSkillAt: Date.now() + 4000 + Math.random() * 5000,
     elite,
   };
 }
@@ -748,7 +781,7 @@ function publicPlayer(player) {
     stats: player.stats || baseStats(),
     history: (player.history || []).slice(0, 12),
     achievements: player.achievements || [],
-    quests: QUEST_DEFINITIONS.map((quest) => ({ ...quest, ...(baseQuests(player.quests)[quest.id] || {}) })),
+    quests: QUEST_DEFINITIONS.filter((q) => !q.floor || q.floor <= Math.max(4, Number(player.floor || 1))).map((quest) => ({ ...quest, ...(baseQuests(player.quests)[quest.id] || {}) })),
     conditions: playerConditions(player),
     inSafeArea: isInSafeArea(player),
     skills: getClassConfig(player.className).skills,
@@ -796,6 +829,7 @@ function playerConditions(player) {
   if (isInSafeArea(player)) list.push({ id: "safe", name: "Área segura", icon: "🕊️", text: "Monstros não atacam aqui." });
   if (player.shield > 0) list.push({ id: "shield", name: `Escudo ${player.shield}`, icon: "🛡️", text: "Absorve dano recebido." });
   if (now < (player.status.speedUntil || 0)) list.push({ id: "speed", name: "Passo veloz", icon: "💨", text: "Movimento aumentado." });
+  if (now < (player.status?.slowedUntil || 0)) list.push({ id: "slowed", name: "Preso em Teia", icon: "🕸️", text: "Velocidade reduzida em 35%." });
   if (player.hp < player.maxHp * 0.35) list.push({ id: "wounded", name: "Ferido", icon: "🩸", text: "Vida baixa." });
   return list;
 }
@@ -1055,19 +1089,27 @@ function lootCorpse(player, corpseId, takeAll = false, itemUid = null, lootGold 
   }
 }
 
+function xpNeededForLevel(level) {
+  if (level <= 1) return 40;
+  return Math.round(40 * Math.pow(1.15, level - 1) + level * 20);
+}
+
 function processLevelUps(player) {
-  while (player.xp >= player.level * 40) {
-    player.xp -= player.level * 40;
+  while (player.xp >= xpNeededForLevel(player.level)) {
+    player.xp -= xpNeededForLevel(player.level);
     player.level += 1;
     player.stats.levelUps += 1;
-    player.talentPoints = Number(player.talentPoints || 0) + 1;
-    player.maxHp += 10;
-    player.maxMana += player.className === "Arcanista" || player.className === "Clérigo" ? 8 : 3;
+    player.talentPoints = Number(player.talentPoints || 0) + 2;
+    player.maxHp += 12;
+    player.maxMana += player.className === "Arcanista" || player.className === "Clérigo" ? 9 : 4;
     player.hp = player.maxHp;
     player.mana = player.maxMana;
     addHistory(player, "level", `Alcançou o nível ${player.level}.`, { level: player.level });
     if (player.level >= 2) unlockAchievement(player, "level-2", "Aprendiz de Asteria", "Alcançou o nível 2.");
     if (player.level >= 5) unlockAchievement(player, "level-5", "Veterano Lunar", "Alcançou o nível 5.");
+    if (player.level >= 15) unlockAchievement(player, "level-15", "Aventureiro Destemido", "Alcançou o nível 15.");
+    if (player.level >= 30) unlockAchievement(player, "level-30", "Campeão das Profundezas", "Alcançou o nível 30.");
+    if (player.level >= 50) unlockAchievement(player, "level-50", "Lenda de Asteria", "Alcançou o nível 50.");
     addChat("Sistema", `${player.name} alcançou o nível ${player.level}!`);
   }
 }
@@ -1482,17 +1524,24 @@ function refineItem(player, dustUid, targetUid) {
 function changeFloor(player, floor) {
   if (!player) return;
   if (!Number.isFinite(Number(floor))) return;
-  const nextFloor = clamp(Math.round(Number(floor || 1)), 1, 4);
+  const nextFloor = clamp(Math.round(Number(floor || 1)), 1, 6);
   if ((player.floor || 1) === nextFloor) return;
+  const targetCfg = floorConfig(nextFloor);
+  const isSmokeOrAdmin = isTestCharacter(player.name, player) || canUseDevCommands(player);
+  if (!isSmokeOrAdmin && (player.level || 1) < (targetCfg.reqLevel || 1)) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `Exige Nv.${targetCfg.reqLevel}` });
+    addChat("Guarda", `Acesso bloqueado: você precisa ser nível ${targetCfg.reqLevel} para adentrar o ${targetCfg.name}.`);
+    return;
+  }
   player.floor = nextFloor;
   player.movementIntent = null;
   const spawn = spawnForFloor(nextFloor);
   player.x = spawn.x + Math.random() * 70 - 35;
   player.y = spawn.y + Math.random() * 70 - 35;
   player.shield = Math.max(0, Math.floor((player.shield || 0) * 0.5));
-  addHistory(player, "floor", `Entrou no andar ${nextFloor}.`, { floor: nextFloor });
-  addChat("Sistema", `${player.name} entrou no andar ${nextFloor}.`);
-  addEffect({ type: "skill", x: player.x, y: player.y, text: `Andar ${nextFloor}` });
+  addHistory(player, "floor", `Entrou no andar ${nextFloor} (${targetCfg.name}).`, { floor: nextFloor });
+  addChat("Sistema", `${player.name} adentrou o ${targetCfg.name}. ${targetCfg.lore ? `"${targetCfg.lore}"` : ""}`);
+  addEffect({ type: "skill", x: player.x, y: player.y, text: `${targetCfg.name}` });
   persistPlayer(player);
 }
 
@@ -1643,11 +1692,45 @@ function tickWorld() {
   lastMovementTick = now;
   for (const player of players.values()) advanceMovement(player, elapsed, now, WORLD, collidesWithCitadelWall);
   for (let index = effects.length - 1; index >= 0; index -= 1) {
-    const lifetime = effects[index].type === "loot" ? 2200 : 1300;
+    const lifetime = effects[index].type === "loot" ? 2200 : (effects[index].duration || 1300);
     if (now - effects[index].at > lifetime) effects.splice(index, 1);
   }
   for (let index = corpses.length - 1; index >= 0; index -= 1) {
     if (now > corpses[index].decayAt) corpses.splice(index, 1);
+  }
+
+  for (let tIndex = telegraphs.length - 1; tIndex >= 0; tIndex -= 1) {
+    const tele = telegraphs[tIndex];
+    if (now >= tele.at + tele.duration) {
+      telegraphs.splice(tIndex, 1);
+      addEffect({ type: "hit", x: tele.x, y: tele.y, text: "💥 IMPACTO", floor: tele.floor });
+      for (const p of players.values()) {
+        if (!p.dead && !isInSafeArea(p) && (p.floor || 1) === tele.floor) {
+          if (Math.hypot(p.x - tele.x, p.y - tele.y) <= tele.radius) {
+            damagePlayer(p, tele.damage);
+            addEffect({ type: "hit", x: p.x, y: p.y, text: `-${tele.damage}` });
+          }
+        }
+      }
+    }
+  }
+
+  for (const player of players.values()) {
+    if (player.dead) continue;
+    const currentFloorCfg = floorConfig(player.floor || 1);
+    if (currentFloorCfg) {
+      if (currentFloorCfg.portal && Math.hypot(player.x - currentFloorCfg.portal.x, player.y - currentFloorCfg.portal.y) <= 45) {
+        if (!player.lastPortalAt || now - player.lastPortalAt > 3500) {
+          player.lastPortalAt = now;
+          changeFloor(player, currentFloorCfg.portal.targetFloor);
+        }
+      } else if (currentFloorCfg.returnPortal && Math.hypot(player.x - currentFloorCfg.returnPortal.x, player.y - currentFloorCfg.returnPortal.y) <= 45) {
+        if (!player.lastPortalAt || now - player.lastPortalAt > 3500) {
+          player.lastPortalAt = now;
+          changeFloor(player, currentFloorCfg.returnPortal.targetFloor);
+        }
+      }
+    }
   }
 
   for (const monster of monsters) {
@@ -1659,10 +1742,33 @@ function tickWorld() {
 
     if (nearest && nearest.dist < 260) {
       monster.dir = Math.atan2(nearest.player.y - monster.y, nearest.player.x - monster.x);
+
+      if ((monster.kind === "golem" || monster.kind === "drake" || monster.elite) && now > (monster.nextSkillAt || 0) && nearest.dist < 210) {
+        monster.nextSkillAt = now + 7500 + Math.random() * 2500;
+        const radius = monster.kind === "drake" ? 115 : 95;
+        const damage = Math.round(monster.damage * 1.6);
+        telegraphs.push({ x: nearest.player.x, y: nearest.player.y, radius, duration: 1200, at: now, damage, floor: monster.floor });
+        addEffect({ type: "telegraph", x: nearest.player.x, y: nearest.player.y, radius, duration: 1200, at: now, floor: monster.floor });
+        addChat("Combate", `⚠️ ${monster.type} canalizou Golpe Sísmico! Saia da área vermelha!`, { channel: "local" });
+      }
+
+      if (["wisp", "specter", "drake"].includes(monster.kind) && nearest.dist >= 38 && nearest.dist <= 200 && now > monster.nextAttackAt) {
+        monster.nextAttackAt = now + 1350;
+        const rangedDamage = Math.round(monster.damage * 0.85);
+        damagePlayer(nearest.player, rangedDamage);
+        addEffect({ type: "bolt", x: monster.x, y: monster.y, tx: nearest.player.x, ty: nearest.player.y, floor: monster.floor, at: now });
+        addEffect({ type: "hit", x: nearest.player.x, y: nearest.player.y, text: `-${rangedDamage}`, label: monster.type });
+      }
+
       if (nearest.dist < 38 && now > monster.nextAttackAt) {
         monster.nextAttackAt = now + 1050;
         damagePlayer(nearest.player, monster.damage);
         addEffect({ type: "hit", x: nearest.player.x, y: nearest.player.y, text: `-${monster.damage}`, label: monster.type });
+        if (monster.kind === "spider" && Math.random() < 0.45) {
+          nearest.player.status = nearest.player.status || {};
+          nearest.player.status.slowedUntil = now + 2500;
+          addEffect({ type: "hit", x: nearest.player.x, y: nearest.player.y, text: "🕸️ Teia!" });
+        }
       }
     } else if (now > monster.nextTurn) {
       monster.dir = Math.random() * Math.PI * 2;

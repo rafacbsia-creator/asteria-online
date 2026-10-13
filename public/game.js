@@ -1785,7 +1785,9 @@ function renderHud() {
   const rescueLabel = rescueLeft ? `Resgate disponível em ${rescueLeft}s` : "Resgate de emergência";
   const pvpLock = Number(me.pvpLockSeconds || 0);
   const pvpLabel = me.pvpEnabled ? (pvpLock ? `PvP ativo · ${pvpLock}s` : (me.inSafeArea ? "PvP armado · cidade protegida" : "Desativar PvP")) : "Ativar PvP";
-  heroCard.innerHTML = `
+    const nextXp = Math.round(40 * Math.pow(1.15, (me.level || 1) - 1) + (me.level || 1) * 20);
+    const xpPct = Math.min(100, Math.max(0, Math.round(((me.xp || 0) / nextXp) * 100)));
+    heroCard.innerHTML = `
     <div class="hero-top">
       <div class="hero-avatar atlas-avatar" data-class="${escapeHtml(me.className)}"></div>
       <div>
@@ -1795,9 +1797,24 @@ function renderHud() {
     </div>
     <div class="stat-line">Vida ${me.hp}/${me.maxHp}<div class="bar"><span style="width:${(me.hp / me.maxHp) * 100}%; background: linear-gradient(90deg, var(--green), ${style.accent})"></span></div></div>
     <div class="stat-line">Escudo ${me.shield || 0}<div class="bar"><span style="width:${Math.min(100, (me.shield || 0) * 2)}%; background: linear-gradient(90deg, var(--cyan), ${style.color})"></span></div></div>
-    <div class="stat-line">XP ${me.xp}/${me.level * 40}<div class="bar"><span style="width:${(me.xp / (me.level * 40)) * 100}%; background: linear-gradient(90deg, var(--gold), ${style.color})"></span></div></div>
+    <div class="stat-line">XP ${me.xp}/${nextXp}<div class="bar"><span style="width:${xpPct}%; background: linear-gradient(90deg, var(--gold), ${style.color})"></span></div></div>
     <p style="margin: 12px 0 0">🪙 Ouro: ${me.gold} · 🎒 ${(me.inventory || []).length}/24 · 🏆 ${(me.achievements || []).length} · ✦ ${me.talentPoints || 0}</p>
-    <div class="conditions">${renderConditions(me.conditions || [])}</div><div class="floor-switch" aria-label="Andares"><span>Andar</span>${[1,2,3,4].map((floor) => `<button type="button" class="floor-button ${Number(me.floor || 1) === floor ? "active" : ""}" data-floor="${floor}">${floor}</button>`).join("")}</div><button type="button" class="pvp-toggle ${me.pvpEnabled ? "active" : ""}">⚔️ ${pvpLabel}</button><small class="pvp-help">Ambos precisam ativar. A cidade continua sem dano.</small><button type="button" class="rescue-button" ${rescueLeft ? "disabled" : ""}>${rescueLabel}</button><div class="equipment-line"><span>Equipado</span><div class="equipment-chips">${renderEquipment(me.equipment || {})}</div></div>
+    <div class="conditions">${renderConditions(me.conditions || [])}</div>
+    <div class="floor-switch" aria-label="Andares">
+      <span>Andar</span>
+      ${[1, 2, 3, 4, 5, 6].map((fl) => {
+        const floorCfg = (world.floors || []).find((f) => Number(f.id) === fl);
+        const reqLvl = floorCfg?.reqLevel || 1;
+        const isLocked = Number(me.level || 1) < reqLvl;
+        const isActive = Number(me.floor || 1) === fl;
+        const title = isLocked ? `Andar ${fl} · Requer Nv. ${reqLvl}` : (floorCfg?.name || `Andar ${fl}`);
+        return `<button type="button" class="floor-button ${isActive ? "active" : ""} ${isLocked ? "floor-locked" : ""}" data-floor="${fl}" title="${escapeHtml(title)}">${fl}${isLocked ? "🔒" : ""}</button>`;
+      }).join("")}
+    </div>
+    <button type="button" class="pvp-toggle ${me.pvpEnabled ? "active" : ""}">⚔️ ${pvpLabel}</button>
+    <small class="pvp-help">Ambos precisam ativar. A cidade continua sem dano.</small>
+    <button type="button" class="rescue-button" ${rescueLeft ? "disabled" : ""}>${rescueLabel}</button>
+    <div class="equipment-line"><span>Equipado</span><div class="equipment-chips">${renderEquipment(me.equipment || {})}</div></div>
   `;
 }
 
@@ -2134,6 +2151,7 @@ function drawWorld() {
     decor.forEach(drawDecor);
     drawCitadelWalls();
     activeSettlementDecor().forEach(drawDecor);
+    drawPortals();
     state.effects?.forEach(drawEffectUnder);
     (state.corpses || []).filter((corpse) => Number(corpse.floor || 1) === Number(me?.floor || 1)).forEach((corpse) => { try { drawCorpse(corpse); } catch (error) { console.warn("Corpse draw failed", error); } });
     (state.npcs || []).filter((npc) => Number(npc.floor || 1) === Number(me?.floor || 1)).forEach((npc) => { try { drawNpc(npc); } catch (error) { console.warn("NPC draw failed", error); } });
@@ -2387,6 +2405,74 @@ function drawCitadelWalls() {
   ctx.fillRect(gateLabel.x - 48, gateLabel.y - 12, 96, 18);
   ctx.fillStyle = "#efd47f";
   ctx.fillText(`${city.name || "CIDADE"} · PORTÃO SUL`, gateLabel.x, gateLabel.y + 1);
+}
+
+function drawPortals() {
+  if (!me || !world.floors) return;
+  const currentFloor = Number(me.floor || 1);
+  const cfg = world.floors.find((f) => Number(f.id) === currentFloor);
+  if (!cfg) return;
+
+  const now = Date.now();
+  const renderPortalRing = (pt, label, reqLevel, isForward) => {
+    const p = toScreen(pt);
+    if (p.x < -80 || p.y < -80 || p.x > window.innerWidth + 80 || p.y > window.innerHeight + 80) return;
+
+    const angle = (now / 1200) % (Math.PI * 2);
+    const pulse = 1 + Math.sin(now / 220) * 0.08;
+    const canEnter = !reqLevel || Number(me.level || 1) >= reqLevel;
+    const baseColor = isForward ? (canEnter ? "#7de7ff" : "#ff5555") : "#ffd36f";
+    const glowColor = isForward ? (canEnter ? "rgba(125,231,255,0.28)" : "rgba(255,85,85,0.28)") : "rgba(255,211,111,0.24)";
+
+    const glow = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 44 * pulse);
+    glow.addColorStop(0, glowColor);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 44 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.strokeStyle = baseColor;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 32 * pulse, angle, angle + Math.PI * 2);
+    ctx.stroke();
+
+    ctx.setLineDash([6, 6]);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 22 * pulse, -angle * 1.3, -angle * 1.3 + Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = baseColor;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 6 + Math.sin(now / 150) * 2, 0, Math.PI * 2);
+    ctx.fill();
+
+    const tagText = canEnter ? label : `${label} [🔒 Nv.${reqLevel}]`;
+    ctx.font = "900 10px Verdana, sans-serif";
+    ctx.textAlign = "center";
+    const tagW = ctx.measureText(tagText).width + 18;
+    ctx.fillStyle = "rgba(12,18,24,0.88)";
+    roundRect(p.x - tagW / 2, p.y - 48, tagW, 20, 4);
+    ctx.fill();
+    ctx.strokeStyle = baseColor;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = canEnter ? "#f6faff" : "#ff9999";
+    ctx.fillText(tagText, p.x, p.y - 34);
+  };
+
+  if (cfg.portal) {
+    const nextCfg = world.floors.find((f) => Number(f.id) === cfg.portal.targetFloor);
+    renderPortalRing(cfg.portal, `PORTAL · ${nextCfg?.name?.toUpperCase() || `ANDAR ${cfg.portal.targetFloor}`}`, cfg.portal.reqLevel, true);
+  }
+  if (cfg.returnPortal) {
+    const prevCfg = world.floors.find((f) => Number(f.id) === cfg.returnPortal.targetFloor);
+    renderPortalRing(cfg.returnPortal, `RETORNO · ${prevCfg?.name?.toUpperCase() || `ANDAR ${cfg.returnPortal.targetFloor}`}`, 1, false);
+  }
 }
 
 function drawRockBorders() {
@@ -3019,6 +3105,8 @@ function drawMonster(monster) {
     bandit: ["#775033", "#25170e", "#f1c38d"],
     wisp: ["#45d7ff", "#164b6b", "#e7fbff"],
     golem: ["#6e6f66", "#30332f", "#d8d3bd"],
+    specter: ["#7948b8", "#2a1548", "#e3baff"],
+    drake: ["#c72c1e", "#540f0f", "#ff9b38"],
   };
   const [main, dark, light] = palettes[kind] || palettes.boar;
   drawSpriteShadow(p.x, p.y, 25 * scale, 8 * scale);
@@ -3102,6 +3190,62 @@ function drawMonster(monster) {
     ctx.fill();
     ctx.fillStyle = light;
     ctx.fillRect(p.x + 26 * scale, p.y - 5 * scale, 3 * scale, 3 * scale);
+  } else if (kind === "specter") {
+    const hover = Math.sin(Date.now() / 200) * 4;
+    const glow = ctx.createRadialGradient(p.x, p.y + hover, 4, p.x, p.y + hover, 36 * scale);
+    glow.addColorStop(0, "rgba(168, 85, 247, 0.65)");
+    glow.addColorStop(1, "rgba(168, 85, 247, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + hover, 36 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = main;
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 24 * scale + hover);
+    ctx.quadraticCurveTo(p.x + 20 * scale, p.y + 4 * scale + hover, p.x + 12 * scale, p.y + 24 * scale + hover);
+    ctx.quadraticCurveTo(p.x, p.y + 14 * scale + hover, p.x - 12 * scale, p.y + 24 * scale + hover);
+    ctx.quadraticCurveTo(p.x - 20 * scale, p.y + 4 * scale + hover, p.x, p.y - 24 * scale + hover);
+    ctx.fill();
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - 8 * scale + hover, 9 * scale, 12 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = light;
+    ctx.fillRect(p.x - 5 * scale, p.y - 10 * scale + hover, 3 * scale, 3 * scale);
+    ctx.fillRect(p.x + 2 * scale, p.y - 10 * scale + hover, 3 * scale, 3 * scale);
+  } else if (kind === "drake") {
+    const wingFlap = Math.sin(Date.now() / 140) * 6;
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 8 * scale, p.y - 6 * scale);
+    ctx.lineTo(p.x - 36 * scale, p.y - 28 * scale + wingFlap);
+    ctx.lineTo(p.x - 24 * scale, p.y + 6 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(p.x + 8 * scale, p.y - 6 * scale);
+    ctx.lineTo(p.x + 36 * scale, p.y - 28 * scale + wingFlap);
+    ctx.lineTo(p.x + 24 * scale, p.y + 6 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = main;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 2 * scale, 22 * scale, 16 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.ellipse(p.x + 12 * scale, p.y - 14 * scale, 12 * scale, 9 * scale, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 2.5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(p.x + 8 * scale, p.y - 20 * scale);
+    ctx.lineTo(p.x + 2 * scale, p.y - 30 * scale);
+    ctx.moveTo(p.x + 14 * scale, p.y - 20 * scale);
+    ctx.lineTo(p.x + 10 * scale, p.y - 31 * scale);
+    ctx.stroke();
+    ctx.fillStyle = "#ffff55";
+    ctx.fillRect(p.x + 16 * scale, p.y - 16 * scale, 3 * scale, 3 * scale);
   } else {
     ctx.fillStyle = monster.elite ? "#874252" : main;
     ctx.beginPath();
@@ -3140,8 +3284,31 @@ function drawMonster(monster) {
 
 function drawEffectUnder(effect) {
   const p = toScreen(effect);
-  const age = ((state.now || Date.now()) - effect.at) / 1300;
+  const now = state.now || Date.now();
+  const age = (now - effect.at) / 1300;
   const alpha = Math.max(0, 1 - age);
+  if (effect.type === "telegraph") {
+    const elapsed = now - effect.at;
+    const duration = effect.duration || 1200;
+    const progress = Math.min(1, Math.max(0, elapsed / duration));
+    const radius = effect.radius || 95;
+    ctx.save();
+    ctx.fillStyle = `rgba(220, 35, 35, ${0.16 + progress * 0.26})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 60, 60, ${0.7 + Math.sin(now / 80) * 0.3})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = `rgba(255, 120, 40, ${0.3 + progress * 0.4})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, radius * progress, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   if (effect.type === "area") {
     ctx.strokeStyle = `rgba(181, 140, 255, ${0.6 * alpha})`;
     ctx.lineWidth = 4;
@@ -3151,12 +3318,18 @@ function drawEffectUnder(effect) {
   }
   if (effect.type === "bolt" && effect.tx) {
     const target = toScreen({ x: effect.tx, y: effect.ty });
-    ctx.strokeStyle = `rgba(125, 231, 255, ${0.7 * alpha})`;
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 130, 60, ${0.85 * alpha})`;
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
     ctx.lineTo(target.x, target.y);
     ctx.stroke();
+    ctx.fillStyle = "#ffdd88";
+    ctx.beginPath();
+    ctx.arc(target.x, target.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 }
 

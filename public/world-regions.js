@@ -4,6 +4,8 @@
     { ground: '#20392c', road: '#686043', names: ['Trilha das Raízes', 'Bosque das Teias', 'Refúgio dos Saqueadores'], kinds: ['wolf', 'spider', 'bandit'], level: 8 },
     { ground: '#353430', road: '#66605a', names: ['Estrada das Cinzas', 'Ruínas Esquecidas', 'Santuário dos Ecos'], kinds: ['spider', 'bandit', 'wisp'], level: 16 },
     { ground: '#272637', road: '#58526b', names: ['Passagem Sombria', 'Jardim dos Espíritos', 'Câmara dos Guardiões'], kinds: ['bandit', 'wisp', 'golem'], level: 24 },
+    { ground: '#121b2d', road: '#29435c', names: ['Fissura de Ametista', 'Abismo de Quartzo', 'Santuário dos Espectros'], kinds: ['spider', 'wisp', 'specter'], level: 35 },
+    { ground: '#281310', road: '#572218', names: ['Trilha do Magma', 'Cratera Vulcânica', 'Trono de Vulcanus'], kinds: ['golem', 'wisp', 'drake'], level: 48 },
   ];
   function regions(floor) {
     const theme = themes[floor - 1] || themes[0];
