@@ -3635,16 +3635,42 @@ function ensureGameModeIntegrity() {
 let botRetreatUntil = 0;
 let lastBotPotAt = 0;
 let lastBotLootAt = 0;
+let lastBotNavGoal = null;
+let lastBotNavAt = 0;
+let lastBotSkillAt = 0;
+let botTargetStuckSince = 0;
+let botLastTargetId = null;
+
+function updateBotStatusUi() {
+  const btn = document.querySelector(".bot-toggle");
+  if (btn) {
+    btn.innerHTML = `🤖 ${botActive ? `Bot Ativo · ${escapeHtml(botStatus)}` : "Ligar Bot [Z]"}`;
+    btn.classList.toggle("active", botActive);
+  }
+}
+
+function setBotNavDestination(dest, corpseId = null) {
+  const now = Date.now();
+  if (clickDestination && lastBotNavGoal) {
+    const distFromGoal = Math.hypot(lastBotNavGoal.x - dest.x, lastBotNavGoal.y - dest.y);
+    if (distFromGoal < 55 && now - lastBotNavAt < 1200) {
+      return;
+    }
+  }
+  lastBotNavGoal = { x: dest.x, y: dest.y };
+  lastBotNavAt = now;
+  setNavDestination(dest, corpseId);
+}
 
 function updateBot() {
   if (!botActive || !me || me.dead || isAuthScreenOpen()) return;
   const now = Date.now();
-  if (now - lastBotActionAt < 120) return;
+  if (now - lastBotActionAt < 140) return;
   lastBotActionAt = now;
 
   // 1. Sobrevivência e Autocura
-  const hpPct = me.hp / me.maxHp;
-  if (hpPct < 0.55 && now - lastBotPotAt > 1200) {
+  const hpPct = (me.hp || 1) / (me.maxHp || 1);
+  if (hpPct < 0.55 && now - lastBotPotAt > 1500) {
     const pot = (me.inventory || []).find(
       (item) => item && (item.id === "moon-herb" || item.category === "consumable" || (item.usable && (item.hp > 0 || String(item.id).includes("herb") || String(item.id).includes("potion"))))
     );
@@ -3652,38 +3678,39 @@ function updateBot() {
       lastBotPotAt = now;
       send({ type: "useItem", itemUid: pot.uid || pot.id });
       botStatus = "Curando com poção/erva...";
-      renderHud();
+      updateBotStatusUi();
     } else {
       const healSkill = (me.skills || []).find((s) => s.heal > 0 || s.id === "mend");
       if (healSkill && (Number(healSkill.availableAt || 0) <= now)) {
+        healSkill.availableAt = now + (healSkill.cooldown || 2500);
         send({ type: "skill", skillId: healSkill.id });
         botStatus = "Usando cura mágica!";
-        renderHud();
+        updateBotStatusUi();
       }
     }
   }
 
   // Recuo se vida crítica (< 25%)
   if (hpPct < 0.25) {
-    botRetreatUntil = now + 1800;
+    botRetreatUntil = Math.max(botRetreatUntil, now + 2000);
   }
 
   // 2. Esquiva Tática de Áreas Perigosas (Telegrafias Sísmicas / Golpes no Chão)
   const danger = (state.effects || []).find((eff) => {
     if (eff.type !== "telegraph") return false;
     if (Number(eff.floor || 1) !== Number(me.floor || 1)) return false;
-    const rad = (eff.radius || 95) + 34;
+    const rad = (eff.radius || 95) + 36;
     return Math.hypot(me.x - eff.x, me.y - eff.y) < rad;
   });
 
   if (danger) {
     botStatus = "Esquivando de perigo sísmico!";
+    updateBotStatusUi();
     const angle = Math.atan2(me.y - danger.y, me.x - danger.x);
-    const escapeDist = (danger.radius || 95) + 48;
+    const escapeDist = (danger.radius || 95) + 52;
     const escapeX = Math.round(danger.x + Math.cos(angle) * escapeDist);
     const escapeY = Math.round(danger.y + Math.sin(angle) * escapeDist);
-    setNavDestination({ x: escapeX, y: escapeY });
-    renderHud();
+    setBotNavDestination({ x: escapeX, y: escapeY });
     return;
   }
 
@@ -3694,41 +3721,63 @@ function updateBot() {
     );
     if (nearMon) {
       botStatus = "Vida baixa! Recuando...";
+      updateBotStatusUi();
       const angle = Math.atan2(me.y - nearMon.y, me.x - nearMon.x);
       const fleeX = Math.round(me.x + Math.cos(angle) * 160);
       const fleeY = Math.round(me.y + Math.sin(angle) * 160);
-      setNavDestination({ x: fleeX, y: fleeY });
-      renderHud();
+      setBotNavDestination({ x: fleeX, y: fleeY });
       return;
     }
   }
 
-  // 3. Auto-Loot de Despojos de Corpos Próximos
+  // 3. Se estiver na Cidade / Área Segura, sair pelo portão principal
+  if (me.inSafeArea) {
+    const city = activeSettlement();
+    if (city) {
+      const gateY = city.y + (city.height || 420) / 2 + 50;
+      const exitGate = { x: city.x, y: gateY };
+      if (Math.hypot(me.x - exitGate.x, me.y - exitGate.y) > 40) {
+        botStatus = "Saindo da cidade para o campo de caça...";
+        updateBotStatusUi();
+        setBotNavDestination(exitGate);
+        return;
+      }
+    }
+  }
+
+  // 4. Auto-Loot de Despojos Próprios (ou livres de proteção)
   const nearbyCorpses = (state.corpses || [])
-    .filter((c) => Number(c.floor || 1) === Number(me.floor || 1) && ((c.gold || 0) > 0 || (c.items && c.items.length > 0)))
+    .filter((c) => {
+      if (Number(c.floor || 1) !== Number(me.floor || 1)) return false;
+      const hasLoot = (c.gold || 0) > 0 || (c.items && c.items.length > 0);
+      if (!hasLoot) return false;
+      const isMyKill = !c.killerId || c.killerId === me.id;
+      const isPublic = now > (c.createdAt || 0) + 18000;
+      return isMyKill || isPublic;
+    })
     .map((c) => ({ corpse: c, dist: Math.hypot(c.x - me.x, c.y - me.y) }))
-    .filter((entry) => entry.dist <= 300)
+    .filter((entry) => entry.dist <= 260)
     .sort((a, b) => a.dist - b.dist);
 
   if (nearbyCorpses.length > 0) {
     const closestCorpse = nearbyCorpses[0];
     if (closestCorpse.dist <= 68) {
-      if (now - lastBotLootAt > 350) {
+      if (now - lastBotLootAt > 400) {
         lastBotLootAt = now;
         send({ type: "loot_corpse", corpseId: closestCorpse.corpse.id, takeAll: true });
         botStatus = "Coletando despojos!";
-        renderHud();
+        updateBotStatusUi();
       }
       return;
-    } else if (!combatTargetId || closestCorpse.dist < 120) {
+    } else if (!combatTargetId || closestCorpse.dist < 110) {
       botStatus = "Indo coletar despojos...";
-      setNavDestination(closestCorpse.corpse, closestCorpse.corpse.id);
-      renderHud();
+      updateBotStatusUi();
+      setBotNavDestination(closestCorpse.corpse, closestCorpse.corpse.id);
       return;
     }
   }
 
-  // 4. Seleção de Monstro e Combate Automático
+  // 5. Seleção de Monstro e Combate Automático
   const currentFloor = Number(me.floor || 1);
   const floorMonsters = (state.monsters || [])
     .filter((m) => m.hp > 0 && Number(m.floor || 1) === currentFloor)
@@ -3742,50 +3791,68 @@ function updateBot() {
       clickDestination = null;
       send({ type: "input", dx: 0, dy: 0 });
     }
-    renderHud();
+    updateBotStatusUi();
     return;
   }
 
   let target = null;
   if (combatTargetId) {
     target = floorMonsters.find((entry) => entry.monster.id === combatTargetId)?.monster;
-    if (target && Math.hypot(target.x - me.x, target.y - me.y) > 550) target = null;
+    if (target && Math.hypot(target.x - me.x, target.y - me.y) > 600) target = null;
+  }
+
+  if (target && target.id === botLastTargetId) {
+    if (now - botTargetStuckSince > 6000) {
+      target = null;
+      botTargetStuckSince = now;
+    }
+  } else {
+    botLastTargetId = target?.id || null;
+    botTargetStuckSince = now;
   }
 
   if (!target) {
     target = floorMonsters[0].monster;
     combatTargetId = target.id;
+    botLastTargetId = target.id;
+    botTargetStuckSince = now;
   }
 
   const isRanged = me.className === "Patrulheiro" || me.className === "Arcanista";
-  const attackRange = isRanged ? 150 : 80;
+  const attackRange = isRanged ? 140 : 82;
   const dist = Math.hypot(target.x - me.x, target.y - me.y);
 
   if (dist > attackRange) {
     botStatus = `Aproximando de ${target.type}...`;
+    updateBotStatusUi();
     const angle = Math.atan2(target.y - me.y, target.x - me.x);
-    const stopOffset = isRanged ? 110 : 45;
+    const stopOffset = isRanged ? 100 : 50;
     const destX = Math.round(target.x - Math.cos(angle) * stopOffset);
     const destY = Math.round(target.y - Math.sin(angle) * stopOffset);
-    setNavDestination({ x: destX, y: destY });
+    setBotNavDestination({ x: destX, y: destY });
   } else {
     if (clickDestination) {
       clickDestination = null;
       send({ type: "input", dx: 0, dy: 0 });
     }
     botStatus = `Combatendo ${target.type}!`;
+    updateBotStatusUi();
 
     // Rotação de Habilidades
-    const usableSkills = (me.skills || []).filter((s) => {
-      if (s.type === "self" && s.heal) return false;
-      const cdOk = (Number(s.availableAt || 0) <= now);
-      const manaOk = !s.mana || (me.mana >= s.mana);
-      return cdOk && manaOk;
-    });
+    if (now - lastBotSkillAt > 900) {
+      const usableSkills = (me.skills || []).filter((s) => {
+        if (s.type === "self" && s.heal) return false;
+        const cdOk = (Number(s.availableAt || 0) <= now);
+        const manaOk = !s.mana || (me.mana >= s.mana);
+        return cdOk && manaOk;
+      });
 
-    if (usableSkills.length > 0) {
-      const chosenSkill = usableSkills[Math.floor(Math.random() * usableSkills.length)];
-      send({ type: "skill", skillId: chosenSkill.id, targetId: target.id });
+      if (usableSkills.length > 0) {
+        const chosenSkill = usableSkills[Math.floor(Math.random() * usableSkills.length)];
+        chosenSkill.availableAt = now + (chosenSkill.cooldown || 2200);
+        lastBotSkillAt = now;
+        send({ type: "skill", skillId: chosenSkill.id, targetId: target.id });
+      }
     }
 
     // Ataque Básico
@@ -3794,8 +3861,6 @@ function updateBot() {
       lastAttackAt = now;
     }
   }
-
-  renderHud();
 }
 
 function processCC() {
