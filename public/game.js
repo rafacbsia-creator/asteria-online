@@ -110,6 +110,9 @@ let refiningDustUid = null;
 let ccAtivo = false;
 let ccTargetId = null;
 let combatTargetId = null;
+let botActive = false;
+let botStatus = "Inativo";
+let lastBotActionAt = 0;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
 let lastStateAt = Date.now();
@@ -548,6 +551,7 @@ function syncCommandDock() {
   commandDock.querySelector('[data-command="shop"]')?.classList.toggle("active", shopOpen);
   commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
   commandDock.querySelector('[data-command="battle"]')?.classList.toggle("active", settings.showBattleList);
+  commandDock.querySelector('[data-command="bot"]')?.classList.toggle("active", botActive);
   commandDock.querySelector('[data-command="hud"]')?.classList.toggle("active", settings.showHud);
 }
 
@@ -650,10 +654,27 @@ commandDock.addEventListener("click", (event) => {
   if (command === "shop") toggleShopPanel();
   if (command === "skills") toggleSkillsPanel();
   if (command === "battle") toggleBattlePanel();
+  if (command === "bot") toggleBot();
   if (command === "settings") settingsPanel.classList.remove("hidden");
   if (command === "hud") { settings.showHud = !settings.showHud; applyWindowVisibility(); }
   if (command === "close") closeTopGamePanel();
 });
+
+function toggleBot() {
+  botActive = !botActive;
+  if (botActive) {
+    botStatus = "Procurando alvos...";
+    addChat("Bot", "🤖 Modo Bot [Auto-Hunt] ATIVADO! Caçando monstros, desviando de perigos e coletando despojos automaticamente.", { channel: "local" });
+  } else {
+    botStatus = "Inativo";
+    clickDestination = null;
+    combatTargetId = null;
+    if (me && ws?.readyState === WebSocket.OPEN) send({ type: "input", dx: 0, dy: 0 });
+    addChat("Bot", "🤖 Modo Bot DESATIVADO.", { channel: "local" });
+  }
+  syncCommandDock();
+  renderHud();
+}
 
 document.querySelector("#cc-macro-button")?.addEventListener("click", () => {
   ccAtivo = !ccAtivo;
@@ -908,6 +929,11 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
+  if (key === "z") {
+    toggleBot();
+    return;
+  }
+
   if (event.key === "Tab") {
     event.preventDefault();
     cycleBattleTarget();
@@ -939,6 +965,11 @@ window.addEventListener("blur", () => {
 });
 
 heroCard.addEventListener("click", (event) => {
+  const botButton = event.target.closest(".bot-toggle");
+  if (botButton && me) {
+    toggleBot();
+    return;
+  }
   const pvpButton = event.target.closest(".pvp-toggle");
   if (pvpButton && me) {
     send({ type: "togglePvp" });
@@ -1811,6 +1842,7 @@ function renderHud() {
         return `<button type="button" class="floor-button ${isActive ? "active" : ""} ${isLocked ? "floor-locked" : ""}" data-floor="${fl}" title="${escapeHtml(title)}">${fl}${isLocked ? "🔒" : ""}</button>`;
       }).join("")}
     </div>
+    <button type="button" class="bot-toggle ${botActive ? "active" : ""}">🤖 ${botActive ? `Bot Ativo · ${escapeHtml(botStatus)}` : "Ligar Bot [Z]"}</button>
     <button type="button" class="pvp-toggle ${me.pvpEnabled ? "active" : ""}">⚔️ ${pvpLabel}</button>
     <small class="pvp-help">Ambos precisam ativar. A cidade continua sem dano.</small>
     <button type="button" class="rescue-button" ${rescueLeft ? "disabled" : ""}>${rescueLabel}</button>
@@ -3093,9 +3125,50 @@ function drawTargetBox(x, y, scale = 1) {
   ctx.restore();
 }
 
+const monsterAnimCache = new Map();
+
+function getMonsterAnim(monster) {
+  let anim = monsterAnimCache.get(monster.id);
+  const now = performance.now();
+  if (!anim) {
+    anim = {
+      rx: monster.x,
+      ry: monster.y,
+      lastX: monster.x,
+      lastY: monster.y,
+      lastUpdate: now,
+      walkCycle: Math.random() * 10,
+      isMoving: false,
+      speed: 0,
+      facing: monster.dir ? (Math.cos(monster.dir) < 0 ? -1 : 1) : 1,
+    };
+    monsterAnimCache.set(monster.id, anim);
+    return anim;
+  }
+  const dt = Math.min(100, now - anim.lastUpdate);
+  anim.lastUpdate = now;
+  anim.rx += (monster.x - anim.rx) * 0.24;
+  anim.ry += (monster.y - anim.ry) * 0.24;
+
+  const dx = monster.x - anim.lastX;
+  const dy = monster.y - anim.lastY;
+  const dist = Math.hypot(dx, dy);
+  anim.isMoving = dist > 0.12;
+  if (anim.isMoving) {
+    anim.walkCycle += dist * 0.22 + (dt / 1000) * 6;
+    if (Math.abs(dx) > 0.05) anim.facing = dx < 0 ? -1 : 1;
+  } else {
+    anim.walkCycle += (dt / 1000) * 1.8;
+  }
+  anim.lastX = monster.x;
+  anim.lastY = monster.y;
+  return anim;
+}
+
 function drawMonster(monster) {
   if (monster.hp <= 0) return;
-  const p = toScreen(monster);
+  const anim = getMonsterAnim(monster);
+  const p = toScreen({ x: anim.rx, y: anim.ry });
   const kind = monster.kind || "boar";
   const scale = monster.elite ? 1.25 : 1;
   const palettes = {
@@ -3109,177 +3182,341 @@ function drawMonster(monster) {
     drake: ["#c72c1e", "#540f0f", "#ff9b38"],
   };
   const [main, dark, light] = palettes[kind] || palettes.boar;
-  drawSpriteShadow(p.x, p.y, 25 * scale, 8 * scale);
+  const moving = anim.isMoving;
+  const cycle = anim.walkCycle;
+  const stride = moving ? Math.sin(cycle) : 0;
+  const strideAlt = moving ? Math.cos(cycle) : 0;
+  const bodyBob = moving ? -Math.abs(Math.sin(cycle)) * (3 * scale) : Math.sin(cycle * 0.6) * (1 * scale);
+  const facing = anim.facing || 1;
 
-  if (kind === "spider") {
+  drawSpriteShadow(p.x, p.y + 14 * scale, 24 * scale, 7 * scale);
+
+  ctx.save();
+  ctx.translate(p.x, p.y + bodyBob);
+  ctx.scale(facing, 1);
+
+  if (kind === "boar") {
+    const leg1 = stride * 5 * scale;
+    const leg2 = -stride * 5 * scale;
     ctx.strokeStyle = dark;
-    ctx.lineWidth = 3 * scale;
-    for (const leg of [-18, -9, 9, 18]) {
-      ctx.beginPath();
-      ctx.moveTo(p.x + leg * 0.35, p.y + 3);
-      ctx.lineTo(p.x + leg * scale, p.y + 18 * scale);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(p.x + leg * 0.35, p.y - 3);
-      ctx.lineTo(p.x + leg * scale, p.y - 15 * scale);
-      ctx.stroke();
-    }
+    ctx.lineWidth = 4 * scale;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-12 * scale, 6 * scale);
+    ctx.lineTo(-14 * scale + leg1, 18 * scale);
+    ctx.moveTo(10 * scale, 6 * scale);
+    ctx.lineTo(12 * scale + leg2, 18 * scale);
+    ctx.stroke();
+    ctx.fillStyle = "#110b0a";
+    ctx.fillRect(-17 * scale + leg1, 16 * scale, 5 * scale, 4 * scale);
+    ctx.fillRect(9 * scale + leg2, 16 * scale, 5 * scale, 4 * scale);
+
     ctx.fillStyle = main;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y, 22 * scale, 16 * scale, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = light;
-    ctx.fillRect(p.x - 6, p.y - 5, 3, 3);
-    ctx.fillRect(p.x + 4, p.y - 5, 3, 3);
-  } else if (kind === "wisp") {
-    const glow = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, 34 * scale);
-    glow.addColorStop(0, monster.elite ? "rgba(181,140,255,0.85)" : "rgba(69,215,255,0.75)");
-    glow.addColorStop(1, "rgba(69,215,255,0)");
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 34 * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = main;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y - 22 * scale);
-    ctx.quadraticCurveTo(p.x + 18 * scale, p.y - 2 * scale, p.x + 3 * scale, p.y + 20 * scale);
-    ctx.quadraticCurveTo(p.x - 18 * scale, p.y + 2 * scale, p.x, p.y - 22 * scale);
-    ctx.fill();
-  } else if (kind === "golem") {
-    ctx.fillStyle = main;
-    roundRect(p.x - 18 * scale, p.y - 18 * scale, 36 * scale, 38 * scale, 6 * scale);
+    ctx.ellipse(0, 0, 22 * scale, 14 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = dark;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
+
     ctx.fillStyle = dark;
-    roundRect(p.x - 25 * scale, p.y - 5 * scale, 12 * scale, 25 * scale, 4 * scale);
+    ctx.beginPath();
+    ctx.moveTo(-16 * scale, -10 * scale);
+    ctx.lineTo(-6 * scale, -16 * scale);
+    ctx.lineTo(4 * scale, -12 * scale);
+    ctx.lineTo(8 * scale, -8 * scale);
+    ctx.closePath();
     ctx.fill();
-    roundRect(p.x + 13 * scale, p.y - 5 * scale, 12 * scale, 25 * scale, 4 * scale);
+
+    ctx.strokeStyle = main;
+    ctx.lineWidth = 4.5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-6 * scale, 7 * scale);
+    ctx.lineTo(-7 * scale + leg2, 19 * scale);
+    ctx.moveTo(16 * scale, 7 * scale);
+    ctx.lineTo(17 * scale + leg1, 19 * scale);
+    ctx.stroke();
+    ctx.fillStyle = "#110b0a";
+    ctx.fillRect(-10 * scale + leg2, 17 * scale, 5 * scale, 4 * scale);
+    ctx.fillRect(14 * scale + leg1, 17 * scale, 5 * scale, 4 * scale);
+
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.arc(15 * scale, -2 * scale, 9 * scale, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = light;
-    ctx.fillRect(p.x - 7, p.y - 6, 4, 4);
-    ctx.fillRect(p.x + 5, p.y - 6, 4, 4);
-  } else if (kind === "bandit") {
-    ctx.fillStyle = main;
-    roundRect(p.x - 13 * scale, p.y - 18 * scale, 26 * scale, 36 * scale, 5 * scale);
-    ctx.fill();
-    ctx.fillStyle = light;
+    ctx.fillRect(21 * scale, -4 * scale, 4 * scale, 4 * scale);
+    ctx.strokeStyle = "#fffde8";
+    ctx.lineWidth = 2.5 * scale;
     ctx.beginPath();
-    ctx.arc(p.x, p.y - 28 * scale, 10 * scale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = dark;
-    ctx.fillRect(p.x - 10 * scale, p.y - 34 * scale, 20 * scale, 7 * scale);
-    ctx.strokeStyle = "#d7dce2";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(p.x + 16 * scale, p.y + 10 * scale);
-    ctx.lineTo(p.x + 31 * scale, p.y - 11 * scale);
+    ctx.moveTo(18 * scale, 2 * scale);
+    ctx.lineTo(26 * scale, -6 * scale);
     ctx.stroke();
+    ctx.fillStyle = "#110b0a";
+    ctx.fillRect(16 * scale, -5 * scale, 2.5 * scale, 2.5 * scale);
+
   } else if (kind === "wolf") {
+    const legFwd = stride * 7 * scale;
+    const legBack = -stride * 7 * scale;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 3.5 * scale;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-14 * scale, 4 * scale);
+    ctx.lineTo(-16 * scale + legFwd, 18 * scale);
+    ctx.moveTo(10 * scale, 4 * scale);
+    ctx.lineTo(12 * scale + legBack, 18 * scale);
+    ctx.stroke();
+
+    const tailWag = Math.sin(cycle * 1.4) * (4 * scale);
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-18 * scale, 0);
+    ctx.quadraticCurveTo(-28 * scale, 6 * scale + tailWag, -26 * scale, 15 * scale + tailWag);
+    ctx.stroke();
+
     ctx.fillStyle = main;
     ctx.beginPath();
-    ctx.ellipse(p.x - 3, p.y + 3, 25 * scale, 13 * scale, -0.08, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 22 * scale, 12 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 3.5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-8 * scale, 5 * scale);
+    ctx.lineTo(-9 * scale + legBack, 19 * scale);
+    ctx.moveTo(15 * scale, 5 * scale);
+    ctx.lineTo(17 * scale + legFwd, 19 * scale);
+    ctx.stroke();
+
     ctx.fillStyle = dark;
     ctx.beginPath();
-    ctx.moveTo(p.x + 13 * scale, p.y - 8 * scale);
-    ctx.lineTo(p.x + 27 * scale, p.y - 18 * scale);
-    ctx.lineTo(p.x + 32 * scale, p.y + 1 * scale);
+    ctx.moveTo(12 * scale, -4 * scale);
+    ctx.lineTo(26 * scale, -2 * scale);
+    ctx.lineTo(18 * scale, -14 * scale);
     ctx.closePath();
     ctx.fill();
     ctx.fillStyle = light;
-    ctx.fillRect(p.x + 26 * scale, p.y - 5 * scale, 3 * scale, 3 * scale);
+    ctx.beginPath();
+    ctx.moveTo(12 * scale, -8 * scale);
+    ctx.lineTo(16 * scale, -18 * scale);
+    ctx.lineTo(18 * scale, -8 * scale);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#ffdd44";
+    ctx.fillRect(17 * scale, -6 * scale, 3 * scale, 3 * scale);
+
+  } else if (kind === "spider") {
+    const legsX = [-18, -8, 8, 18];
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 3 * scale;
+    ctx.lineCap = "round";
+    for (let i = 0; i < legsX.length; i++) {
+      const lx = legsX[i];
+      const legPhase = (i % 2 === 0 ? stride : -stride) * 6 * scale;
+      const legLift = moving ? -Math.abs(i % 2 === 0 ? strideAlt : -strideAlt) * 5 * scale : 0;
+      ctx.beginPath();
+      ctx.moveTo(lx * 0.4 * scale, -2 * scale);
+      ctx.lineTo(lx * scale + legPhase * 0.5, -12 * scale + legLift);
+      ctx.lineTo(lx * 1.3 * scale + legPhase, 16 * scale);
+      ctx.stroke();
+    }
+    ctx.fillStyle = dark;
+    ctx.beginPath();
+    ctx.ellipse(-10 * scale, 0, 16 * scale, 12 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = main;
+    ctx.beginPath();
+    ctx.ellipse(8 * scale, 0, 10 * scale, 8 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#ff3333";
+    ctx.fillRect(13 * scale, -3 * scale, 2.5 * scale, 2.5 * scale);
+    ctx.fillRect(13 * scale, 1 * scale, 2.5 * scale, 2.5 * scale);
+    ctx.fillRect(16 * scale, -1 * scale, 2 * scale, 2 * scale);
+
+  } else if (kind === "bandit") {
+    const legSwing = stride * 8 * scale;
+    const armSwing = -stride * 6 * scale;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 5 * scale;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-6 * scale, 8 * scale);
+    ctx.lineTo(-8 * scale - legSwing, 22 * scale);
+    ctx.moveTo(6 * scale, 8 * scale);
+    ctx.lineTo(8 * scale + legSwing, 22 * scale);
+    ctx.stroke();
+    ctx.fillStyle = "#19120c";
+    ctx.fillRect(-12 * scale - legSwing, 20 * scale, 7 * scale, 4 * scale);
+    ctx.fillRect(4 * scale + legSwing, 20 * scale, 7 * scale, 4 * scale);
+
+    ctx.fillStyle = main;
+    roundRect(-10 * scale, -12 * scale, 20 * scale, 22 * scale, 4 * scale);
+    ctx.fill();
+
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 4 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-10 * scale, -6 * scale);
+    ctx.lineTo(-14 * scale + armSwing, 6 * scale);
+    ctx.moveTo(10 * scale, -6 * scale);
+    ctx.lineTo(16 * scale - armSwing, 4 * scale);
+    ctx.stroke();
+    ctx.strokeStyle = "#e8edf0";
+    ctx.lineWidth = 2.5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(16 * scale - armSwing, 4 * scale);
+    ctx.lineTo(24 * scale - armSwing, 0);
+    ctx.stroke();
+
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.arc(0, -18 * scale, 8 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = dark;
+    ctx.fillRect(-8 * scale, -24 * scale, 16 * scale, 8 * scale);
+    ctx.fillRect(-6 * scale, -17 * scale, 12 * scale, 3 * scale);
+
+  } else if (kind === "golem") {
+    const stompSwing = stride * 6 * scale;
+    ctx.fillStyle = dark;
+    roundRect(-16 * scale - stompSwing * 0.5, 10 * scale, 12 * scale, 14 * scale, 3 * scale);
+    ctx.fill();
+    roundRect(4 * scale + stompSwing * 0.5, 10 * scale, 12 * scale, 14 * scale, 3 * scale);
+    ctx.fill();
+
+    ctx.fillStyle = main;
+    roundRect(-18 * scale, -16 * scale, 36 * scale, 28 * scale, 5 * scale);
+    ctx.fill();
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 2.5 * scale;
+    ctx.stroke();
+
+    ctx.fillStyle = dark;
+    roundRect(-25 * scale, -10 * scale, 10 * scale, 24 * scale, 3 * scale);
+    ctx.fill();
+    roundRect(15 * scale, -10 * scale, 10 * scale, 24 * scale, 3 * scale);
+    ctx.fill();
+
+    ctx.fillStyle = "#88e5ff";
+    ctx.fillRect(-7 * scale, -6 * scale, 4 * scale, 4 * scale);
+    ctx.fillRect(4 * scale, -6 * scale, 4 * scale, 4 * scale);
+
   } else if (kind === "specter") {
-    const hover = Math.sin(Date.now() / 200) * 4;
-    const glow = ctx.createRadialGradient(p.x, p.y + hover, 4, p.x, p.y + hover, 36 * scale);
+    const floatBob = Math.sin(cycle * 0.8) * 5 * scale;
+    ctx.translate(0, -10 * scale + floatBob);
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 36 * scale);
     glow.addColorStop(0, "rgba(168, 85, 247, 0.65)");
     glow.addColorStop(1, "rgba(168, 85, 247, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(p.x, p.y + hover, 36 * scale, 0, Math.PI * 2);
+    ctx.arc(0, 0, 36 * scale, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.fillStyle = main;
     ctx.beginPath();
-    ctx.moveTo(p.x, p.y - 24 * scale + hover);
-    ctx.quadraticCurveTo(p.x + 20 * scale, p.y + 4 * scale + hover, p.x + 12 * scale, p.y + 24 * scale + hover);
-    ctx.quadraticCurveTo(p.x, p.y + 14 * scale + hover, p.x - 12 * scale, p.y + 24 * scale + hover);
-    ctx.quadraticCurveTo(p.x - 20 * scale, p.y + 4 * scale + hover, p.x, p.y - 24 * scale + hover);
+    ctx.moveTo(0, -22 * scale);
+    ctx.quadraticCurveTo(18 * scale, 4 * scale, 10 * scale, 24 * scale);
+    ctx.quadraticCurveTo(0, 14 * scale, -10 * scale, 24 * scale);
+    ctx.quadraticCurveTo(-18 * scale, 4 * scale, 0, -22 * scale);
     ctx.fill();
+
     ctx.fillStyle = dark;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y - 8 * scale + hover, 9 * scale, 12 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -8 * scale, 9 * scale, 12 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.fillStyle = light;
-    ctx.fillRect(p.x - 5 * scale, p.y - 10 * scale + hover, 3 * scale, 3 * scale);
-    ctx.fillRect(p.x + 2 * scale, p.y - 10 * scale + hover, 3 * scale, 3 * scale);
+    ctx.fillRect(-5 * scale, -10 * scale, 3 * scale, 3 * scale);
+    ctx.fillRect(2 * scale, -10 * scale, 3 * scale, 3 * scale);
+
   } else if (kind === "drake") {
-    const wingFlap = Math.sin(Date.now() / 140) * 6;
+    const legFwd = stride * 6 * scale;
+    const legBack = -stride * 6 * scale;
+    ctx.strokeStyle = dark;
+    ctx.lineWidth = 5 * scale;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-8 * scale, 4 * scale);
+    ctx.lineTo(-12 * scale + legFwd, 18 * scale);
+    ctx.moveTo(8 * scale, 4 * scale);
+    ctx.lineTo(12 * scale + legBack, 18 * scale);
+    ctx.stroke();
+    ctx.fillStyle = "#110505";
+    ctx.fillRect(-16 * scale + legFwd, 16 * scale, 6 * scale, 4 * scale);
+    ctx.fillRect(8 * scale + legBack, 16 * scale, 6 * scale, 4 * scale);
+
+    const wingFlap = Math.sin(cycle * 1.2) * (8 * scale);
     ctx.fillStyle = dark;
     ctx.beginPath();
-    ctx.moveTo(p.x - 8 * scale, p.y - 6 * scale);
-    ctx.lineTo(p.x - 36 * scale, p.y - 28 * scale + wingFlap);
-    ctx.lineTo(p.x - 24 * scale, p.y + 6 * scale);
+    ctx.moveTo(-6 * scale, -6 * scale);
+    ctx.lineTo(-32 * scale, -28 * scale + wingFlap);
+    ctx.lineTo(-20 * scale, 4 * scale);
     ctx.closePath();
     ctx.fill();
     ctx.beginPath();
-    ctx.moveTo(p.x + 8 * scale, p.y - 6 * scale);
-    ctx.lineTo(p.x + 36 * scale, p.y - 28 * scale + wingFlap);
-    ctx.lineTo(p.x + 24 * scale, p.y + 6 * scale);
+    ctx.moveTo(6 * scale, -6 * scale);
+    ctx.lineTo(32 * scale, -28 * scale + wingFlap);
+    ctx.lineTo(20 * scale, 4 * scale);
     ctx.closePath();
     ctx.fill();
+
     ctx.fillStyle = main;
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + 2 * scale, 22 * scale, 16 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, 22 * scale, 14 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
+
     ctx.fillStyle = dark;
     ctx.beginPath();
-    ctx.ellipse(p.x + 12 * scale, p.y - 14 * scale, 12 * scale, 9 * scale, 0.2, 0, Math.PI * 2);
+    ctx.ellipse(12 * scale, -12 * scale, 12 * scale, 8 * scale, 0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = light;
     ctx.lineWidth = 2.5 * scale;
     ctx.beginPath();
-    ctx.moveTo(p.x + 8 * scale, p.y - 20 * scale);
-    ctx.lineTo(p.x + 2 * scale, p.y - 30 * scale);
-    ctx.moveTo(p.x + 14 * scale, p.y - 20 * scale);
-    ctx.lineTo(p.x + 10 * scale, p.y - 31 * scale);
+    ctx.moveTo(8 * scale, -18 * scale);
+    ctx.lineTo(3 * scale, -28 * scale);
+    ctx.moveTo(14 * scale, -18 * scale);
+    ctx.lineTo(10 * scale, -29 * scale);
     ctx.stroke();
-    ctx.fillStyle = "#ffff55";
-    ctx.fillRect(p.x + 16 * scale, p.y - 16 * scale, 3 * scale, 3 * scale);
-  } else {
-    ctx.fillStyle = monster.elite ? "#874252" : main;
+    ctx.fillStyle = "#ffff44";
+    ctx.fillRect(16 * scale, -14 * scale, 3 * scale, 3 * scale);
+
+  } else if (kind === "wisp") {
+    const floatBob = Math.sin(cycle * 0.9) * 4 * scale;
+    ctx.translate(0, -6 * scale + floatBob);
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 32 * scale);
+    glow.addColorStop(0, monster.elite ? "rgba(181,140,255,0.85)" : "rgba(69,215,255,0.75)");
+    glow.addColorStop(1, "rgba(69,215,255,0)");
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.ellipse(p.x - 2, p.y + 2, 23 * scale, 15 * scale, -0.08, 0, Math.PI * 2);
+    ctx.arc(0, 0, 32 * scale, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = dark;
+    ctx.fillStyle = main;
     ctx.beginPath();
-    ctx.arc(p.x + 16 * scale, p.y - 4, 10 * scale, 0, Math.PI * 2);
+    ctx.moveTo(0, -18 * scale);
+    ctx.quadraticCurveTo(16 * scale, 0, 2 * scale, 18 * scale);
+    ctx.quadraticCurveTo(-16 * scale, 0, 0, -18 * scale);
     ctx.fill();
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(p.x + 20 * scale, p.y - 10 * scale);
-    ctx.lineTo(p.x + 33 * scale, p.y - 17 * scale);
-    ctx.moveTo(p.x + 20 * scale, p.y + 1 * scale);
-    ctx.lineTo(p.x + 34 * scale, p.y + 8 * scale);
-    ctx.stroke();
   }
+
+  ctx.restore();
 
   if (monster.elite) {
     ctx.strokeStyle = "rgba(255, 218, 142, 0.72)";
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 33 * scale, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y + bodyBob, 33 * scale, 0, Math.PI * 2);
     ctx.stroke();
   }
   ctx.fillStyle = "rgba(0,0,0,0.52)";
-  ctx.fillRect(p.x - 24, p.y - 36, 48, 6);
+  ctx.fillRect(p.x - 24, p.y - 36 + bodyBob, 48, 6);
   ctx.fillStyle = monster.elite ? "#ffd36f" : "#ff7777";
-  ctx.fillRect(p.x - 24, p.y - 36, 48 * (monster.hp / monster.maxHp), 6);
+  ctx.fillRect(p.x - 24, p.y - 36 + bodyBob, 48 * (monster.hp / monster.maxHp), 6);
   const closeToPlayer = me && Math.hypot(monster.x - me.x, monster.y - me.y) < 170;
   const isTarget = monster.id === combatTargetId;
-  if (isTarget) drawTargetBox(p.x, p.y, scale);
-  if (monster.elite || closeToPlayer || isTarget) drawName(p.x, p.y - 45, monster.type, isTarget ? "#ff3333" : (monster.elite ? "#ffe7a2" : "#ffc6c6"));
+  if (isTarget) drawTargetBox(p.x, p.y + bodyBob, scale);
+  if (monster.elite || closeToPlayer || isTarget) drawName(p.x, p.y - 45 + bodyBob, monster.type, isTarget ? "#ff3333" : (monster.elite ? "#ffe7a2" : "#ffc6c6"));
 }
 
 function drawEffectUnder(effect) {
@@ -3395,8 +3632,174 @@ function ensureGameModeIntegrity() {
   }
 }
 
+let botRetreatUntil = 0;
+let lastBotPotAt = 0;
+let lastBotLootAt = 0;
+
+function updateBot() {
+  if (!botActive || !me || me.dead || isAuthScreenOpen()) return;
+  const now = Date.now();
+  if (now - lastBotActionAt < 120) return;
+  lastBotActionAt = now;
+
+  // 1. Sobrevivência e Autocura
+  const hpPct = me.hp / me.maxHp;
+  if (hpPct < 0.55 && now - lastBotPotAt > 1200) {
+    const pot = (me.inventory || []).find(
+      (item) => item && (item.id === "moon-herb" || item.category === "consumable" || (item.usable && (item.hp > 0 || String(item.id).includes("herb") || String(item.id).includes("potion"))))
+    );
+    if (pot) {
+      lastBotPotAt = now;
+      send({ type: "useItem", itemUid: pot.uid || pot.id });
+      botStatus = "Curando com poção/erva...";
+      renderHud();
+    } else {
+      const healSkill = (me.skills || []).find((s) => s.heal > 0 || s.id === "mend");
+      if (healSkill && (Number(healSkill.availableAt || 0) <= now)) {
+        send({ type: "skill", skillId: healSkill.id });
+        botStatus = "Usando cura mágica!";
+        renderHud();
+      }
+    }
+  }
+
+  // Recuo se vida crítica (< 25%)
+  if (hpPct < 0.25) {
+    botRetreatUntil = now + 1800;
+  }
+
+  // 2. Esquiva Tática de Áreas Perigosas (Telegrafias Sísmicas / Golpes no Chão)
+  const danger = (state.effects || []).find((eff) => {
+    if (eff.type !== "telegraph") return false;
+    if (Number(eff.floor || 1) !== Number(me.floor || 1)) return false;
+    const rad = (eff.radius || 95) + 34;
+    return Math.hypot(me.x - eff.x, me.y - eff.y) < rad;
+  });
+
+  if (danger) {
+    botStatus = "Esquivando de perigo sísmico!";
+    const angle = Math.atan2(me.y - danger.y, me.x - danger.x);
+    const escapeDist = (danger.radius || 95) + 48;
+    const escapeX = Math.round(danger.x + Math.cos(angle) * escapeDist);
+    const escapeY = Math.round(danger.y + Math.sin(angle) * escapeDist);
+    setNavDestination({ x: escapeX, y: escapeY });
+    renderHud();
+    return;
+  }
+
+  // Recuo tático se a vida estiver crítica
+  if (now < botRetreatUntil) {
+    const nearMon = (state.monsters || []).find(
+      (m) => m.hp > 0 && Number(m.floor || 1) === Number(me.floor || 1) && Math.hypot(m.x - me.x, m.y - me.y) < 220
+    );
+    if (nearMon) {
+      botStatus = "Vida baixa! Recuando...";
+      const angle = Math.atan2(me.y - nearMon.y, me.x - nearMon.x);
+      const fleeX = Math.round(me.x + Math.cos(angle) * 160);
+      const fleeY = Math.round(me.y + Math.sin(angle) * 160);
+      setNavDestination({ x: fleeX, y: fleeY });
+      renderHud();
+      return;
+    }
+  }
+
+  // 3. Auto-Loot de Despojos de Corpos Próximos
+  const nearbyCorpses = (state.corpses || [])
+    .filter((c) => Number(c.floor || 1) === Number(me.floor || 1) && ((c.gold || 0) > 0 || (c.items && c.items.length > 0)))
+    .map((c) => ({ corpse: c, dist: Math.hypot(c.x - me.x, c.y - me.y) }))
+    .filter((entry) => entry.dist <= 300)
+    .sort((a, b) => a.dist - b.dist);
+
+  if (nearbyCorpses.length > 0) {
+    const closestCorpse = nearbyCorpses[0];
+    if (closestCorpse.dist <= 68) {
+      if (now - lastBotLootAt > 350) {
+        lastBotLootAt = now;
+        send({ type: "loot_corpse", corpseId: closestCorpse.corpse.id, takeAll: true });
+        botStatus = "Coletando despojos!";
+        renderHud();
+      }
+      return;
+    } else if (!combatTargetId || closestCorpse.dist < 120) {
+      botStatus = "Indo coletar despojos...";
+      setNavDestination(closestCorpse.corpse, closestCorpse.corpse.id);
+      renderHud();
+      return;
+    }
+  }
+
+  // 4. Seleção de Monstro e Combate Automático
+  const currentFloor = Number(me.floor || 1);
+  const floorMonsters = (state.monsters || [])
+    .filter((m) => m.hp > 0 && Number(m.floor || 1) === currentFloor)
+    .map((m) => ({ monster: m, dist: Math.hypot(m.x - me.x, m.y - me.y) }))
+    .sort((a, b) => a.dist - b.dist);
+
+  if (floorMonsters.length === 0) {
+    botStatus = "Sem monstros no andar...";
+    combatTargetId = null;
+    if (clickDestination) {
+      clickDestination = null;
+      send({ type: "input", dx: 0, dy: 0 });
+    }
+    renderHud();
+    return;
+  }
+
+  let target = null;
+  if (combatTargetId) {
+    target = floorMonsters.find((entry) => entry.monster.id === combatTargetId)?.monster;
+    if (target && Math.hypot(target.x - me.x, target.y - me.y) > 550) target = null;
+  }
+
+  if (!target) {
+    target = floorMonsters[0].monster;
+    combatTargetId = target.id;
+  }
+
+  const isRanged = me.className === "Patrulheiro" || me.className === "Arcanista";
+  const attackRange = isRanged ? 150 : 80;
+  const dist = Math.hypot(target.x - me.x, target.y - me.y);
+
+  if (dist > attackRange) {
+    botStatus = `Aproximando de ${target.type}...`;
+    const angle = Math.atan2(target.y - me.y, target.x - me.x);
+    const stopOffset = isRanged ? 110 : 45;
+    const destX = Math.round(target.x - Math.cos(angle) * stopOffset);
+    const destY = Math.round(target.y - Math.sin(angle) * stopOffset);
+    setNavDestination({ x: destX, y: destY });
+  } else {
+    if (clickDestination) {
+      clickDestination = null;
+      send({ type: "input", dx: 0, dy: 0 });
+    }
+    botStatus = `Combatendo ${target.type}!`;
+
+    // Rotação de Habilidades
+    const usableSkills = (me.skills || []).filter((s) => {
+      if (s.type === "self" && s.heal) return false;
+      const cdOk = (Number(s.availableAt || 0) <= now);
+      const manaOk = !s.mana || (me.mana >= s.mana);
+      return cdOk && manaOk;
+    });
+
+    if (usableSkills.length > 0) {
+      const chosenSkill = usableSkills[Math.floor(Math.random() * usableSkills.length)];
+      send({ type: "skill", skillId: chosenSkill.id, targetId: target.id });
+    }
+
+    // Ataque Básico
+    if (now - lastAttackAt > 820) {
+      send({ type: "attack", attackId: target.id });
+      lastAttackAt = now;
+    }
+  }
+
+  renderHud();
+}
+
 function processCC() {
-  if (!ccAtivo || !me || me.dead) return;
+  if (botActive || !ccAtivo || !me || me.dead) return;
   const now = Date.now();
   if (now - lastAttackAt < 800) return; 
 
@@ -3452,7 +3855,7 @@ function processCC() {
 }
 
 function processCombatTarget() {
-  if (ccAtivo) return;
+  if (botActive || ccAtivo) return;
   const target = getActiveTarget();
   if (!target) return;
 
@@ -3484,6 +3887,7 @@ function processCombatTarget() {
 function loop() {
   try {
     ensureGameModeIntegrity();
+    if (botActive) updateBot();
     processCC();
     processCombatTarget();
     checkActiveCorpseDistance();

@@ -3076,3 +3076,39 @@ body.game-active .hero-avatar.atlas-avatar {
     max-height: calc(100vh - 156px) !important;
   }
 }
+
+/* Botão do Sistema de Bot Auto-Hunt */
+body.game-active .bot-toggle {
+  width: 100%;
+  min-height: 32px;
+  margin-top: 6px;
+  border: 1px solid #2d5a3f;
+  border-radius: 3px;
+  color: #d1f7dc;
+  background: linear-gradient(180deg, #1c452b, #0d2516);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.08), 0 2px 4px rgba(0, 0, 0, 0.4);
+  font: 700 0.78rem Verdana, Inter, sans-serif;
+  text-shadow: 1px 1px 0 #000;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+body.game-active .bot-toggle:hover {
+  filter: brightness(1.2);
+  border-color: #499e68;
+}
+body.game-active .bot-toggle.active {
+  border-color: #38ef7d;
+  color: #ffffff;
+  background: linear-gradient(180deg, #0e7845, #1bbf60);
+  box-shadow: 0 0 12px rgba(56, 239, 125, 0.45), inset 0 0 6px rgba(255,255,255,0.3);
+  animation: botPulse 2s infinite ease-in-out;
+}
+@keyframes botPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(56, 239, 125, 0.35); }
+  50% { box-shadow: 0 0 18px rgba(56, 239, 125, 0.8); }
+}
+

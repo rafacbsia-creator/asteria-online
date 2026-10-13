@@ -212,7 +212,7 @@ function snapshotPlayer(player) {
 }
 
 function persistPlayer(player) {
-  if (!player) return;
+  if (!player || player.isBot) return;
   const key = player.storageKey || characterKey(player.userId, player.name, player.className);
   const snapshot = snapshotPlayer(player);
   characterStore[key] = snapshot;
@@ -1681,6 +1681,7 @@ function damagePlayer(player, amount, attacker = null) {
     addHistory(player, attacker ? "pvp-defeat" : "death", attacker ? `Foi derrotado por ${attacker.name} em PvP.` : "Caiu em combate e aguarda ressurgimento.");
     if (attacker) addHistory(attacker, "pvp-victory", `Derrotou ${player.name} em PvP.`, { target: player.name });
     unlockAchievement(player, "first-death", "Quase uma Lenda", "Caiu pela primeira vez e viveu para contar.");
+    if (player.isBot) player.respawnAt = Date.now() + 10000;
     persistPlayer(player);
   }
 }
@@ -1800,6 +1801,7 @@ function tickWorld() {
   }
 
   for (const [id, player] of players) {
+    if (player.isBot) continue;
     if (!player.dead && isInSafeArea(player) && player.hp < player.maxHp && now % 1000 < 90) player.hp = Math.min(player.maxHp, player.hp + 1);
     if (!player.dead && player.mana < player.maxMana && now % 700 < 90) player.mana = Math.min(player.maxMana, player.mana + 1);
     const connected = Array.from(sockets).some((socket) => !socket.destroyed && socket.playerId === id);
@@ -1808,7 +1810,141 @@ function tickWorld() {
       addChat("Sistema", `${player.name} deixou a clareira.`);
     }
   }
+  tickSimulatedAdventurers(now);
 }
+
+const SIMULATED_ADVENTURERS = [
+  { id: "bot-galahad", name: "Sir_Galahad", className: "Guardião", level: 3, floor: 1, x: 1180, y: 1220 },
+  { id: "bot-lyra", name: "Lyra_Arcana", className: "Arcanista", level: 4, floor: 1, x: 1250, y: 1240 },
+  { id: "bot-ragnar", name: "Ragnar_Patrulheiro", className: "Patrulheiro", level: 3, floor: 1, x: 1110, y: 1230 },
+];
+
+function initSimulatedAdventurers() {
+  if (process.env.NODE_ENV === "test") return;
+  for (const adv of SIMULATED_ADVENTURERS) {
+    const config = getClassConfig(adv.className);
+    const botPlayer = {
+      id: adv.id,
+      storageKey: `bot:${adv.id}`,
+      userId: `bot-${adv.id}`,
+      account: "NPC",
+      name: adv.name,
+      className: adv.className,
+      x: adv.x,
+      y: adv.y,
+      hp: config.maxHp,
+      maxHp: config.maxHp,
+      mana: config.maxMana,
+      maxMana: config.maxMana,
+      shield: 0,
+      dead: false,
+      level: adv.level,
+      xp: 0,
+      gold: 50,
+      floor: adv.floor,
+      inventory: [],
+      equipment: {},
+      proficiencies: baseProficiencies(adv.className),
+      talentPoints: 0,
+      attributes: { power: 10, vitality: 10, focus: 10, resilience: 10 },
+      stats: baseStats(),
+      history: [],
+      achievements: [],
+      quests: [],
+      createdAt: Date.now(),
+      cooldowns: {},
+      status: {},
+      lastSeen: Date.now(),
+      nextBasicAt: 0,
+      direction: "south",
+      movingUntil: 0,
+      rescueAvailableAt: 0,
+      pvpEnabled: false,
+      pvpLockedUntil: 0,
+      lastChatAt: 0,
+      isBot: true,
+      spawnX: adv.x,
+      spawnY: adv.y,
+    };
+    players.set(botPlayer.id, botPlayer);
+  }
+}
+
+let lastBotChatAt = 0;
+const BOT_PHRASES = [
+  "Cuidado com os lobos na floresta!",
+  "A forja da vila tem ótimas armas e aprimoramentos.",
+  "Esse golpe sísmico quase me acertou!",
+  "Avante aventureiros, a Clareira Lunar resiste!",
+  "Preciso de mais ervas lunares em breve...",
+];
+
+function tickSimulatedAdventurers(now) {
+  if (process.env.NODE_ENV === "test") return;
+  for (const adv of SIMULATED_ADVENTURERS) {
+    const bot = players.get(adv.id);
+    if (!bot) continue;
+    bot.lastSeen = now;
+
+    if (bot.dead) {
+      if (now > (bot.respawnAt || 0)) {
+        bot.dead = false;
+        bot.hp = bot.maxHp;
+        bot.x = bot.spawnX;
+        bot.y = bot.spawnY;
+        bot.vx = 0;
+        bot.vy = 0;
+      }
+      continue;
+    }
+
+    if (bot.hp < bot.maxHp && Math.random() < 0.25) {
+      bot.hp = Math.min(bot.maxHp, bot.hp + 12);
+    }
+
+    const floorMonsters = monsters.filter(
+      (m) => m.hp > 0 && Number(m.floor || 1) === Number(bot.floor || 1)
+    );
+    if (!floorMonsters.length) continue;
+
+    const nearest = floorMonsters
+      .map((m) => ({ monster: m, dist: Math.hypot(m.x - bot.x, m.y - bot.y) }))
+      .sort((a, b) => a.dist - b.dist)[0];
+
+    if (!nearest) continue;
+
+    const target = nearest.monster;
+    const isRanged = bot.className === "Patrulheiro" || bot.className === "Arcanista";
+    const range = isRanged ? 140 : 65;
+
+    if (nearest.dist > range && nearest.dist < 460) {
+      const angle = Math.atan2(target.y - bot.y, target.x - bot.x);
+      const speed = 95;
+      bot.vx = Math.cos(angle) * speed;
+      bot.vy = Math.sin(angle) * speed;
+      bot.movingUntil = now + 900;
+      bot.direction = Math.abs(bot.vx) > Math.abs(bot.vy) ? (bot.vx > 0 ? "east" : "west") : (bot.vy > 0 ? "south" : "north");
+    } else if (nearest.dist <= range) {
+      bot.vx = 0;
+      bot.vy = 0;
+      bot.movingUntil = 0;
+      if (now > (bot.nextAttackAt || 0)) {
+        bot.nextAttackAt = now + 1200;
+        const dmg = Math.floor(18 + bot.level * 4 + Math.random() * 8);
+        damageMonster(bot, target, dmg, "Dano");
+      }
+    }
+  }
+
+  if (now - lastBotChatAt > 95000) {
+    lastBotChatAt = now;
+    const randomAdv = SIMULATED_ADVENTURERS[Math.floor(Math.random() * SIMULATED_ADVENTURERS.length)];
+    const phrase = BOT_PHRASES[Math.floor(Math.random() * BOT_PHRASES.length)];
+    addChat(randomAdv.name, phrase, { channel: "local", kind: "player" });
+  }
+}
+
+initSimulatedAdventurers();
 
 const AOI_RADIUS = 1350;
 
