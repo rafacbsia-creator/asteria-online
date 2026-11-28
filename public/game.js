@@ -139,6 +139,12 @@ let lastStateAt = Date.now();
 let missingPlayerStates = 0;
 let playerRecoveryPromise = null;
 let activeChatChannel = "all";
+let transportMode = "ws";
+let httpPollTimer = null;
+let httpPollInFlight = false;
+let lastSentDx = 0;
+let lastSentDy = 0;
+let lastInputSentAt = 0;
 const pendingMessages = [];
 const settings = { showSafeArea: true, showHud: true, showChat: true, showBars: true, showSkillbar: true, showSkillsPanel: false, showNames: true, showBattleList: true };
 function isAuthScreenOpen() {
@@ -462,6 +468,9 @@ async function loadSavedCharacters() {
     if (countBadge) countBadge.textContent = String(characters.length);
     if (!characters.length) {
       savedCharacterList.innerHTML = `<div class="empty-state">Nenhum personagem salvo nesta conta ainda. Escolha o nome e a classe abaixo para criar seu primeiro herói!</div>`;
+      nameInput.value = (accountInput.value || "").trim().slice(0, 18);
+      classInput.value = "Guardião";
+      classCards.forEach((item) => item.classList.toggle("selected", item.dataset.class === "Guardião"));
       updateCharacterPreview();
       return;
     }
@@ -616,7 +625,14 @@ function disconnectFromWorld() {
   me = null;
   clearTimeout(reconnectTimer);
   reconnectTimer = null;
+  if (httpPollTimer) {
+    clearInterval(httpPollTimer);
+    httpPollTimer = null;
+  }
+  httpPollInFlight = false;
   pendingMessages.length = 0;
+  lastSentDx = 0;
+  lastSentDy = 0;
   if (ws) {
     try { ws.close(1000, "leaving"); } catch (_) {}
   }
@@ -937,17 +953,26 @@ joinButton.addEventListener("click", async () => {
     name: heroName,
     className: classInput.value,
   };
-  const joined = await api("/api/join", {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-  me = joined.player;
-  world = joined.world;
-  lastInventorySignature = "";
-  closeFloatingGamePanels();
-  enterGameMode();
-  applyWindowVisibility();
-  connectSocket();
+  try {
+    joinButton.disabled = true;
+    joinButton.textContent = "Entrando no mundo...";
+    const joined = await api("/api/join", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    me = joined.player;
+    world = joined.world;
+    lastInventorySignature = "";
+    closeFloatingGamePanels();
+    enterGameMode();
+    applyWindowVisibility();
+    connectSocket();
+  } catch (err) {
+    alert("Não foi possível entrar no mundo: " + (err.message || err));
+  } finally {
+    joinButton.disabled = false;
+    updateCharacterPreview();
+  }
 });
 
 function setConnectionStatus(text, hide = false) {
@@ -962,9 +987,91 @@ function flushPendingMessages() {
   }
 }
 
+async function flushPendingHttpMessages() {
+  while (pendingMessages.length) {
+    const msg = pendingMessages.shift();
+    await sendHttpAction(msg);
+  }
+}
+
+function startHttpPollingMode() {
+  transportMode = "http";
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+  if (ws) {
+    try { ws.close(); } catch (_) {}
+    ws = null;
+  }
+  setConnectionStatus("Online (HTTP)", true);
+  if (httpPollTimer) clearInterval(httpPollTimer);
+  httpPollTimer = setInterval(pollWorldStateHttp, 120);
+  pollWorldStateHttp();
+  flushPendingHttpMessages();
+}
+
+async function pollWorldStateHttp() {
+  if (!me || transportMode !== "http" || httpPollInFlight) return;
+  httpPollInFlight = true;
+  try {
+    const token = await accessToken();
+    if (!token) return;
+    const res = await fetch(`/api/state?id=${encodeURIComponent(me.id)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) {
+      returnToLogin();
+      return;
+    }
+    if (res.ok) {
+      const payload = await res.json();
+      applyWorldState(payload);
+      lastStateAt = Date.now();
+    }
+  } catch (_) {
+    // Falha pontual de rede HTTP, tenta no próximo ciclo
+  } finally {
+    httpPollInFlight = false;
+  }
+}
+
+async function sendHttpAction(payload) {
+  try {
+    const token = await accessToken();
+    if (!token) return;
+    const res = await fetch("/api/action", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (res.status === 401) {
+      returnToLogin();
+      return;
+    }
+    if (res.ok) {
+      const data = await res.json();
+      if (data.state) {
+        applyWorldState(data.state);
+        lastStateAt = Date.now();
+      }
+    }
+  } catch (err) {
+    console.warn("[Asteria] Falha no comando HTTP:", err);
+  }
+}
+
 function scheduleReconnect(reason = "Conexão instável") {
   if (!me || reconnectTimer) return;
+  if (transportMode === "http") return;
   reconnectAttempts += 1;
+  if (reconnectAttempts >= 2) {
+    startHttpPollingMode();
+    return;
+  }
   const delay = Math.min(8000, 600 * reconnectAttempts);
   setConnectionStatus(`${reason} — reconectando em ${(delay / 1000).toFixed(1)}s`);
   reconnectTimer = setTimeout(() => {
@@ -975,55 +1082,89 @@ function scheduleReconnect(reason = "Conexão instável") {
 
 async function connectSocket(isReconnect = false) {
   if (!me) return;
+  if (transportMode === "http") {
+    startHttpPollingMode();
+    return;
+  }
   if (ws && [WebSocket.OPEN, WebSocket.CONNECTING].includes(ws.readyState)) return;
   setConnectionStatus(isReconnect ? "Reconectando personagem..." : "Conectando em tempo real...");
   const protocol = location.protocol === "https:" ? "wss" : "ws";
   const token = await accessToken();
-  ws = new WebSocket(`${protocol}://${location.host}/ws?id=${me.id}`, ["asteria", token]);
+  let connectTimeout = null;
+  try {
+    ws = new WebSocket(`${protocol}://${location.host}/ws?id=${me.id}`, ["asteria", token]);
+  } catch (_) {
+    startHttpPollingMode();
+    return;
+  }
+
+  connectTimeout = setTimeout(() => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      startHttpPollingMode();
+    }
+  }, 1200);
+
   ws.addEventListener("open", () => {
+    if (connectTimeout) clearTimeout(connectTimeout);
     reconnectAttempts = 0;
+    transportMode = "ws";
     lastStateAt = Date.now();
     setConnectionStatus("Online em tempo real", true);
     if (botActive) send({ type: "setBot", botActive: true });
     flushPendingMessages();
   });
+
   ws.addEventListener("message", (event) => {
     lastStateAt = Date.now();
-    const payload = JSON.parse(event.data);
-    if (payload.type === "state") {
-      state = payload;
-      world = payload.world;
-      const current = state.players.find((player) => player.id === me?.id);
-      if (current) {
-        me = current;
-        missingPlayerStates = 0;
-      } else if (me) {
-        missingPlayerStates += 1;
-        if (missingPlayerStates >= 3) recoverMissingPlayer();
-      }
-      renderHud();
-      renderBattleList();
-      renderChat();
-      renderInventory();
-      renderSkillbar();
-      renderProgress();
-      renderQuests();
-      renderShop();
-      renderTemple();
-      renderTopBars();
-      renderSkillsPanel();
-      renderCorpsePanel();
-      renderDeathPanel();
-      if (me?.dead && activeRuneAim) cancelRuneAim();
-      if (activeRuneAim && inventoryRuneCount(activeRuneAim.runeId) <= 0) cancelRuneAim();
-      deathPanel.classList.toggle("hidden", !me?.dead);
+    try {
+      const payload = JSON.parse(event.data);
+      applyWorldState(payload);
+    } catch (_) {}
+  });
+
+  ws.addEventListener("close", () => {
+    if (connectTimeout) clearTimeout(connectTimeout);
+    if (transportMode === "ws" && reconnectAttempts > 0) {
+      startHttpPollingMode();
+    } else {
+      scheduleReconnect("Conexão caiu");
     }
   });
-  ws.addEventListener("close", () => scheduleReconnect("Conexão caiu"));
+
   ws.addEventListener("error", () => {
-    try { ws.close(); } catch (_) {}
-    scheduleReconnect("Erro de conexão");
+    if (connectTimeout) clearTimeout(connectTimeout);
+    startHttpPollingMode();
   });
+}
+
+function applyWorldState(payload) {
+  if (!payload) return;
+  state = payload;
+  if (payload.world) world = payload.world;
+  const current = state.players?.find((player) => player.id === me?.id);
+  if (current) {
+    me = current;
+    missingPlayerStates = 0;
+  } else if (me) {
+    missingPlayerStates += 1;
+    if (missingPlayerStates >= 4) recoverMissingPlayer();
+  }
+  renderHud();
+  renderBattleList();
+  renderChat();
+  renderInventory();
+  renderSkillbar();
+  renderProgress();
+  renderQuests();
+  renderShop();
+  renderTemple();
+  renderTopBars();
+  renderSkillsPanel();
+  renderCorpsePanel();
+  renderDeathPanel();
+  if (me?.dead && activeRuneAim) cancelRuneAim();
+  if (activeRuneAim && inventoryRuneCount(activeRuneAim.runeId) <= 0) cancelRuneAim();
+  deathPanel.classList.toggle("hidden", !me?.dead);
 }
 
 async function recoverMissingPlayer() {
@@ -1062,15 +1203,21 @@ function send(message) {
     ws.send(JSON.stringify(payload));
     return;
   }
+  if (transportMode === "http") {
+    sendHttpAction(payload);
+    return;
+  }
   if (pendingMessages.length < 20) pendingMessages.push(payload);
   scheduleReconnect("Comando em fila");
 }
 
 setInterval(() => {
-  if (!me || !ws || ws.readyState !== WebSocket.OPEN) return;
-  if (Date.now() - lastStateAt > 5000) {
-    try { ws.close(); } catch (_) {}
-    scheduleReconnect("Estado do mundo travou");
+  if (!me) return;
+  if (transportMode === "ws" && ws && ws.readyState === WebSocket.OPEN) {
+    if (Date.now() - lastStateAt > 5000) {
+      try { ws.close(); } catch (_) {}
+      scheduleReconnect("Estado do mundo travou");
+    }
   }
 }, 1500);
 
@@ -1844,16 +1991,33 @@ function movementVector() {
 function sendInput() {
   if (!me || me.dead) return;
   const { dx, dy } = movementVector();
+  const now = Date.now();
   if (dx || dy) {
     clickDestination = null;
     pendingMouseSkill = null;
     pendingRuneCast = null;
+    if (transportMode === "http") {
+      if (dx === lastSentDx && dy === lastSentDy && now - lastInputSentAt < 160) {
+        return;
+      }
+      lastSentDx = dx;
+      lastSentDy = dy;
+      lastInputSentAt = now;
+    }
     send({ type: "input", dx, dy });
     return;
   }
   if (processPendingRuneCast()) return;
   if (processPendingMouseSkill()) return;
-  if (!clickDestination) { send({ type: "input", dx: 0, dy: 0 }); return; }
+  if (!clickDestination) {
+    if (lastSentDx !== 0 || lastSentDy !== 0) {
+      lastSentDx = 0;
+      lastSentDy = 0;
+      lastInputSentAt = now;
+      send({ type: "input", dx: 0, dy: 0 });
+    }
+    return;
+  }
 
   const currentTarget = { x: clickDestination.x, y: clickDestination.y };
   const distance = Math.hypot(currentTarget.x - me.x, currentTarget.y - me.y);
@@ -1873,10 +2037,12 @@ function sendInput() {
       if (corpse) openCorpsePanel(corpse);
     }
     clickDestination = null;
+    lastSentDx = 0;
+    lastSentDy = 0;
+    lastInputSentAt = now;
     send({ type: "input", dx: 0, dy: 0 });
     return;
   }
-  const now = Date.now();
   if (clickDestination.lastMeX === undefined) {
     clickDestination.lastMeX = me.x;
     clickDestination.lastMeY = me.y;
@@ -1889,11 +2055,22 @@ function sendInput() {
     clickDestination.lastMovedAt = now;
   } else if (now - clickDestination.lastMovedAt > 2200) {
     clickDestination = null;
+    lastSentDx = 0;
+    lastSentDy = 0;
+    lastInputSentAt = now;
     send({ type: "input", dx: 0, dy: 0 });
     return;
   }
   clickDestination.lastDistance = distance;
-  send({ type: "input", dx: (clickDestination.x - me.x) / distance, dy: (clickDestination.y - me.y) / distance, destination: { x: clickDestination.x, y: clickDestination.y } });
+  const moveDx = (clickDestination.x - me.x) / distance;
+  const moveDy = (clickDestination.y - me.y) / distance;
+  if (transportMode === "http") {
+    if (now - lastInputSentAt < 160) return;
+    lastInputSentAt = now;
+    lastSentDx = moveDx;
+    lastSentDy = moveDy;
+  }
+  send({ type: "input", dx: moveDx, dy: moveDy, destination: { x: clickDestination.x, y: clickDestination.y } });
 }
 
 function nearestMonster(range = 220) {

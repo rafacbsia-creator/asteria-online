@@ -598,7 +598,17 @@ function displayName(user) {
 }
 
 function ownedPlayer(playerId, userId) {
-  const player = players.get(playerId);
+  let player = players.get(playerId);
+  if (!player && playerId) {
+    for (const [key, saved] of Object.entries(characterStore)) {
+      if ((saved.id === playerId || key === playerId || String(saved.storageKey) === playerId) && (saved.userId === userId || !saved.userId)) {
+        player = createPlayer(saved, { id: userId, email: saved.email || "", user_metadata: { name: saved.account } });
+        player.id = playerId;
+        players.set(playerId, player);
+        break;
+      }
+    }
+  }
   if (!player || player.userId !== userId) {
     const error = new Error("Personagem não encontrado para esta conta.");
     error.statusCode = 404;
@@ -2702,6 +2712,13 @@ const server = http.createServer(async (req, res) => {
         addChat("Sistema", `${player.name} entrou no mundo como ${player.className}.`);
         return sendJson(res, 200, { player: publicPlayer(player), world: WORLD, skills: getClassConfig(player.className).skills });
       }
+      if (req.method === "POST" && pathname === "/api/action") {
+        const body = await readBody(req);
+        const playerId = body.id || url.searchParams.get("id");
+        const player = ownedPlayer(playerId, user.id);
+        handleCommand(player, body);
+        return sendJson(res, 200, { ok: true, state: statePayload(player.id, user.id) });
+      }
       if (req.method === "POST" && pathname === "/api/input") {
         const body = await readBody(req);
         const player = ownedPlayer(body.id, user.id);
@@ -2733,7 +2750,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, player: publicPlayer(player) });
       }
       if (req.method === "GET" && pathname === "/api/state") {
-        return sendJson(res, 200, statePayload("", user.id));
+        const viewerId = url.searchParams.get("id") || "";
+        return sendJson(res, 200, statePayload(viewerId, user.id));
       }
       return sendJson(res, 404, { error: "Rota de API não encontrada." });
     }
