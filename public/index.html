@@ -45,7 +45,6 @@
         <div class="button-row login-actions">
           <button id="login-button">Entrar</button>
           <button id="signup-button" class="ghost-button" type="button">Criar conta</button>
-          <button id="settings-button" class="ghost-button" type="button">Configurações</button>
         </div>
 
         <div class="login-footer-note">
@@ -60,7 +59,10 @@
             <p class="eyebrow">Seleção de personagem</p>
             <h1>Escolha seu herói</h1>
           </div>
-          <button id="back-login-button" class="ghost-button" type="button">Trocar conta</button>
+          <div class="character-header-actions">
+            <button id="character-settings-button" class="ghost-button" type="button">⚙️ Configurações</button>
+            <button id="back-login-button" class="ghost-button" type="button">Trocar conta</button>
+          </div>
         </div>
         <p class="intro">Selecione um personagem salvo para continuar sua jornada ou personalize um novo herói abaixo.</p>
 
@@ -169,7 +171,7 @@
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
         <button type="button" data-command="battle" title="Alternar Lista de Batalha (B)"><span>🎯</span><small>B</small></button>
         <button type="button" data-command="bot" title="Ativar/Desativar Bot Automático (Z)"><span>🤖</span><small>Bot</small></button>
-        <button type="button" data-command="settings" title="Abrir configurações"><span>⚙️</span><small>Menu</small></button>
+        <button type="button" data-command="settings" title="Abrir configurações (Esc/O)"><span>⚙️</span><small>Config</small></button>
         <button type="button" data-command="hud" title="Mostrar ou esconder painel lateral (F1)"><span>👁️</span><small>F1</small></button>
         <button type="button" data-command="close" title="Fechar janela aberta (Esc)"><span>↩️</span><small>Esc</small></button>
       </nav>
@@ -244,7 +246,6 @@
         <div class="settings-actions">
           <button id="back-character-button" class="ghost-button" type="button">Voltar aos personagens</button>
           <button id="logout-button" class="ghost-button danger" type="button">Sair para login</button>
-          <a class="database-test-link" href="/database.html" target="_blank" rel="noopener">Testar banco de dados</a>
         </div>
         <p class="hint">Use Esc para fechar esta janela ou qualquer painel aberto.</p>
       </section>

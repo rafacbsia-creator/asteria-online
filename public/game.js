@@ -11,6 +11,7 @@ const loginButton = document.querySelector("#login-button");
 const signupButton = document.querySelector("#signup-button");
 const loginMessage = document.querySelector("#login-message");
 const settingsButton = document.querySelector("#settings-button");
+const characterSettingsButton = document.querySelector("#character-settings-button");
 const backLoginButton = document.querySelector("#back-login-button");
 const refreshCharactersButton = document.querySelector("#refresh-characters-button");
 const savedCharacterList = document.querySelector("#saved-character-list");
@@ -607,9 +608,10 @@ savedCharacterList.addEventListener("dblclick", (event) => {
   joinButton.click();
 });
 
-settingsButton.addEventListener("click", () => settingsPanel.classList.remove("hidden"));
-gameMenuButton.addEventListener("click", () => settingsPanel.classList.remove("hidden"));
-closeSettingsButton.addEventListener("click", () => settingsPanel.classList.add("hidden"));
+if (settingsButton) settingsButton.addEventListener("click", () => settingsPanel.classList.remove("hidden"));
+if (characterSettingsButton) characterSettingsButton.addEventListener("click", () => settingsPanel.classList.remove("hidden"));
+if (gameMenuButton) gameMenuButton.addEventListener("click", () => settingsPanel.classList.remove("hidden"));
+if (closeSettingsButton) closeSettingsButton.addEventListener("click", () => settingsPanel.classList.add("hidden"));
 function disconnectFromWorld() {
   me = null;
   clearTimeout(reconnectTimer);
@@ -1194,6 +1196,15 @@ window.addEventListener("keydown", (event) => {
 
   if (key === "z") {
     toggleBot();
+    return;
+  }
+
+  if (key === "o") {
+    if (settingsPanel.classList.contains("hidden")) {
+      settingsPanel.classList.remove("hidden");
+    } else {
+      settingsPanel.classList.add("hidden");
+    }
     return;
   }
 

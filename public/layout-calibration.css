@@ -614,8 +614,8 @@ body.game-active #character-panel {
 
 #login-panel .login-actions {
   display: grid !important;
-  grid-template-columns: 1.25fr 1fr 1fr !important;
-  gap: 6px !important;
+  grid-template-columns: 1.2fr 1fr !important;
+  gap: 8px !important;
   margin: 0 !important;
   padding: 8px 22px 14px !important;
 }
@@ -724,7 +724,14 @@ body.game-active #character-panel {
   margin: 0 0 2px !important;
 }
 
-#character-panel #back-login-button {
+#character-panel .character-header-actions {
+  display: flex !important;
+  gap: 6px !important;
+  align-items: center !important;
+}
+
+#character-panel #back-login-button,
+#character-panel #character-settings-button {
   min-height: 28px !important;
   height: 28px !important;
   font-size: 11px !important;
@@ -1722,12 +1729,11 @@ html body #settings-panel.panel:not(.hidden) {
 }
 
 #settings-panel .settings-actions button,
-#settings-panel #close-settings-button,
-#settings-panel .database-test-link {
+#settings-panel #close-settings-button {
   min-height: 24px !important;
   height: 24px !important;
   font-size: 9px !important;
-  padding: 0 4px !important;
+  padding: 0 8px !important;
 }
 
 #settings-panel .hint {
