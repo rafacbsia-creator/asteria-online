@@ -1,18 +1,27 @@
 (function (root) {
   const themes = [
     { ground: '#163c29', road: '#756044', names: ['Prados da Patrulha', 'Bosque dos Lobos', 'Acampamento Selvagem'], kinds: ['boar', 'wolf'], level: 1 },
-    { ground: '#20392c', road: '#686043', names: ['Trilha das Raízes', 'Bosque das Teias', 'Refúgio dos Saqueadores'], kinds: ['wolf', 'spider', 'bandit'], level: 8 },
-    { ground: '#353430', road: '#66605a', names: ['Estrada das Cinzas', 'Ruínas Esquecidas', 'Santuário dos Ecos'], kinds: ['spider', 'bandit', 'wisp'], level: 16 },
-    { ground: '#272637', road: '#58526b', names: ['Passagem Sombria', 'Jardim dos Espíritos', 'Câmara dos Guardiões'], kinds: ['bandit', 'wisp', 'golem'], level: 24 },
-    { ground: '#121b2d', road: '#29435c', names: ['Fissura de Ametista', 'Abismo de Quartzo', 'Santuário dos Espectros'], kinds: ['spider', 'wisp', 'specter'], level: 35 },
-    { ground: '#281310', road: '#572218', names: ['Trilha do Magma', 'Cratera Vulcânica', 'Trono de Vulcanus'], kinds: ['golem', 'wisp', 'drake'], level: 48 },
+    { ground: '#20392c', road: '#686043', names: ['Trilha das Raízes', 'Bosque das Teias', 'Refúgio dos Saqueadores'], kinds: ['wolf', 'spider', 'bandit', 'skeleton'], level: 8 },
+    { ground: '#353430', road: '#66605a', names: ['Estrada das Cinzas', 'Ruínas Esquecidas', 'Santuário dos Ecos'], kinds: ['spider', 'bandit', 'wisp', 'cultist'], level: 16 },
+    { ground: '#272637', road: '#58526b', names: ['Passagem Sombria', 'Jardim dos Espíritos', 'Câmara dos Guardiões'], kinds: ['bandit', 'wisp', 'golem', 'corrupted_knight'], level: 24 },
+    { ground: '#121b2d', road: '#29435c', names: ['Fissura de Ametista', 'Abismo de Quartzo', 'Santuário dos Espectros'], kinds: ['spider', 'crystal_scorpion', 'specter', 'corrupted_knight'], level: 35 },
+    { ground: '#281310', road: '#572218', names: ['Trilha do Magma', 'Cratera Vulcânica', 'Trono de Vulcanus'], kinds: ['golem', 'wisp', 'drake', 'demon_lord'], level: 48 },
+  ];
+  const regionKindsByFloor = [
+    [['boar'], ['wolf'], ['boar', 'wolf', 'skeleton']],
+    [['wolf', 'skeleton'], ['spider'], ['bandit', 'skeleton']],
+    [['spider', 'bandit'], ['skeleton', 'cultist'], ['wisp', 'cultist']],
+    [['bandit', 'cultist'], ['wisp', 'golem'], ['golem', 'corrupted_knight']],
+    [['spider', 'crystal_scorpion'], ['crystal_scorpion', 'specter'], ['specter', 'corrupted_knight']],
+    [['golem', 'wisp'], ['drake', 'demon_lord'], ['drake', 'demon_lord']],
   ];
   function regions(floor) {
     const theme = themes[floor - 1] || themes[0];
+    const floorKinds = regionKindsByFloor[floor - 1] || regionKindsByFloor[0];
     return [{ x: 1050, y: 2250 }, { x: 2700, y: 2450 }, { x: 4000, y: 1300 }].map((p, i) => ({
       ...p, id: `floor-${floor}-region-${i + 1}`, name: theme.names[i], radius: 420,
       level: theme.level + i * 4, scale: 1 + i * 0.2,
-      kinds: i === 0 ? [theme.kinds[0]] : [theme.kinds[Math.min(i, theme.kinds.length - 1)]],
+      kinds: floorKinds[i] || [theme.kinds[Math.min(i, theme.kinds.length - 1)]],
     }));
   }
   function roads(city, areas) {

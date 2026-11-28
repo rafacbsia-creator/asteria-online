@@ -1,8 +1,291 @@
 const fs = require("fs");
 const path = require("path");
-const { DatabaseSync } = require("node:sqlite");
 
-function createDatabase(dataDir) {
+let waitUntilFn = null;
+let metricFn = null;
+try {
+  const vercelFns = require("@vercel/functions");
+  if (typeof vercelFns.waitUntil === "function") waitUntilFn = vercelFns.waitUntil;
+  if (typeof vercelFns.metric === "function") metricFn = vercelFns.metric;
+} catch (_) {}
+
+function trackBackground(promise) {
+  const guarded = Promise.resolve(promise).catch((error) => {
+    console.error("[Asteria DB] Falha em gravação assíncrona:", error.message);
+  });
+  if (waitUntilFn) {
+    try { waitUntilFn(guarded); } catch (_) {}
+  }
+  return guarded;
+}
+
+function emitDbMetric(name, value, tags) {
+  if (!metricFn) return;
+  try { metricFn(name, value, tags); } catch (_) {}
+}
+
+function createNeonDatabase(connectionString) {
+  const { neon } = require("@neondatabase/serverless");
+  const sql = neon(connectionString);
+  const accountsCache = {};
+  const charactersCache = {};
+  let initialized = false;
+  let lastSyncAt = 0;
+  let pendingInit = null;
+
+  async function ensureSchema() {
+    await sql`
+      CREATE TABLE IF NOT EXISTS metadata (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      )
+    `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS accounts (
+        account_key TEXT PRIMARY KEY,
+        username TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        created_at BIGINT NOT NULL,
+        last_login_at BIGINT NOT NULL
+      )
+    `;
+    await sql`
+      CREATE TABLE IF NOT EXISTS characters (
+        storage_key TEXT PRIMARY KEY,
+        user_id TEXT,
+        account TEXT,
+        name TEXT NOT NULL,
+        class_name TEXT NOT NULL,
+        level INTEGER NOT NULL DEFAULT 1,
+        gold BIGINT NOT NULL DEFAULT 0,
+        floor INTEGER NOT NULL DEFAULT 1,
+        payload TEXT NOT NULL,
+        updated_at BIGINT NOT NULL
+      )
+    `;
+    await sql`CREATE INDEX IF NOT EXISTS idx_characters_account ON characters(account)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_characters_user ON characters(user_id)`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_characters_level ON characters(level DESC)`;
+  }
+
+  async function pullAll() {
+    const started = performance.now();
+    try {
+      const accountRows = await sql`SELECT * FROM accounts`;
+      const nextAccounts = {};
+      for (const row of accountRows) {
+        nextAccounts[row.account_key] = {
+          username: row.username,
+          salt: row.salt,
+          passwordHash: row.password_hash,
+          createdAt: Number(row.created_at || 0),
+          lastLoginAt: Number(row.last_login_at || 0),
+        };
+      }
+
+      const characterRows = await sql`SELECT storage_key, payload FROM characters`;
+      const nextCharacters = {};
+      for (const row of characterRows) {
+        try {
+          nextCharacters[row.storage_key] = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+        } catch (_) {}
+      }
+
+      for (const k of Object.keys(accountsCache)) delete accountsCache[k];
+      Object.assign(accountsCache, nextAccounts);
+
+      for (const k of Object.keys(charactersCache)) delete charactersCache[k];
+      Object.assign(charactersCache, nextCharacters);
+
+      lastSyncAt = Date.now();
+      emitDbMetric("asteria.db_sync.duration_ms", performance.now() - started, { provider: "neon", outcome: "success" });
+    } catch (error) {
+      emitDbMetric("asteria.db_sync.duration_ms", performance.now() - started, { provider: "neon", outcome: "error" });
+      throw error;
+    }
+  }
+
+  function ready() {
+    if (initialized) return Promise.resolve();
+    if (!pendingInit) {
+      pendingInit = (async () => {
+        await ensureSchema();
+        await pullAll();
+        initialized = true;
+      })().finally(() => {
+        pendingInit = null;
+      });
+    }
+    return pendingInit;
+  }
+
+  async function syncInto(accountStore, characterStore, { force = false } = {}) {
+    await ready();
+    if (force || Date.now() - lastSyncAt > 2500) {
+      await pullAll();
+    }
+    if (accountStore) {
+      for (const [k, v] of Object.entries(accountsCache)) {
+        accountStore[k] = v;
+      }
+    }
+    if (characterStore) {
+      for (const k of Object.keys(characterStore)) {
+        if (!(k in charactersCache)) delete characterStore[k];
+      }
+      for (const [k, v] of Object.entries(charactersCache)) {
+        characterStore[k] = v;
+      }
+    }
+  }
+
+  function importLegacy() {
+    // Em nuvem (Neon Postgres), não sobrescreve com arquivos locais de legado.
+  }
+
+  function loadAccounts() {
+    return { ...accountsCache };
+  }
+
+  function loadCharacters() {
+    return { ...charactersCache };
+  }
+
+  function upsertAccount(key, account) {
+    accountsCache[key] = account;
+    return trackBackground((async () => {
+      await ready();
+      await sql`
+        INSERT INTO accounts(account_key, username, salt, password_hash, created_at, last_login_at)
+        VALUES (
+          ${key},
+          ${account.username || key},
+          ${account.salt || ""},
+          ${account.passwordHash || ""},
+          ${Number(account.createdAt || Date.now())},
+          ${Number(account.lastLoginAt || Date.now())}
+        )
+        ON CONFLICT (account_key) DO UPDATE SET
+          username = EXCLUDED.username,
+          salt = EXCLUDED.salt,
+          password_hash = EXCLUDED.password_hash,
+          created_at = EXCLUDED.created_at,
+          last_login_at = EXCLUDED.last_login_at
+      `;
+    })());
+  }
+
+  function upsertCharacter(key, character) {
+    charactersCache[key] = character;
+    const payload = JSON.stringify(character);
+    return trackBackground((async () => {
+      await ready();
+      await sql`
+        INSERT INTO characters(storage_key, user_id, account, name, class_name, level, gold, floor, payload, updated_at)
+        VALUES (
+          ${key},
+          ${character.userId || ""},
+          ${character.account || ""},
+          ${character.name || "Viajante"},
+          ${character.className || "Guardião"},
+          ${Number(character.level || 1)},
+          ${Number(character.gold || 0)},
+          ${Number(character.floor || 1)},
+          ${payload},
+          ${Number(character.updatedAt || Date.now())}
+        )
+        ON CONFLICT (storage_key) DO UPDATE SET
+          user_id = EXCLUDED.user_id,
+          account = EXCLUDED.account,
+          name = EXCLUDED.name,
+          class_name = EXCLUDED.class_name,
+          level = EXCLUDED.level,
+          gold = EXCLUDED.gold,
+          floor = EXCLUDED.floor,
+          payload = EXCLUDED.payload,
+          updated_at = EXCLUDED.updated_at
+      `;
+    })());
+  }
+
+  function deleteCharacter(key) {
+    delete charactersCache[key];
+    return trackBackground((async () => {
+      await ready();
+      await sql`DELETE FROM characters WHERE storage_key = ${key}`;
+    })());
+  }
+
+  async function replaceAccounts(accounts = {}) {
+    await ready();
+    await sql`DELETE FROM accounts`;
+    for (const [key, account] of Object.entries(accounts)) {
+      await upsertAccount(key, account);
+    }
+  }
+
+  async function replaceCharacters(characters = {}) {
+    await ready();
+    await sql`DELETE FROM characters`;
+    for (const [key, character] of Object.entries(characters)) {
+      await upsertCharacter(key, character);
+    }
+  }
+
+  function checkpoint() {
+    return { ok: true, provider: "neon" };
+  }
+
+  function close() {}
+
+  async function health() {
+    await ready();
+    const accRows = await sql`SELECT COUNT(*)::int AS total FROM accounts`;
+    const charStats = await sql`
+      SELECT COUNT(*)::int AS total,
+             COALESCE(MAX(level), 0)::int AS highest_level,
+             COALESCE(SUM(gold), 0)::bigint AS total_gold,
+             COALESCE(SUM(level), 0)::int AS combined_levels,
+             COALESCE(MAX(updated_at), 0)::bigint AS updated_at
+      FROM characters
+    `;
+    const stat = charStats[0] || {};
+    return {
+      engine: "Neon Postgres",
+      file: "neon-serverless",
+      integrity: "ok",
+      accounts: Number(accRows[0]?.total || 0),
+      characters: Number(stat.total || 0),
+      highestLevel: Number(stat.highest_level || 0),
+      combinedLevels: Number(stat.combined_levels || 0),
+      totalGold: Number(stat.total_gold || 0),
+      sizeBytes: 0,
+      updatedAt: Number(stat.updated_at || Date.now()),
+    };
+  }
+
+  return {
+    isRemote: true,
+    file: "neon-serverless",
+    ready,
+    syncInto,
+    importLegacy,
+    loadAccounts,
+    loadCharacters,
+    replaceAccounts,
+    replaceCharacters,
+    upsertAccount,
+    upsertCharacter,
+    deleteCharacter,
+    checkpoint,
+    close,
+    health,
+  };
+}
+
+function createSqliteDatabase(dataDir) {
+  const { DatabaseSync } = require("node:sqlite");
   fs.mkdirSync(dataDir, { recursive: true });
   const file = path.join(dataDir, "asteria.sqlite");
   const db = new DatabaseSync(file);
@@ -114,7 +397,7 @@ function createDatabase(dataDir) {
           account.salt || "",
           account.passwordHash || "",
           Number(account.createdAt || Date.now()),
-          Number(account.lastLoginAt || account.createdAt || Date.now()),
+          Number(account.lastLoginAt || account.createdAt || Date.now())
         );
       }
       db.exec("COMMIT");
@@ -139,7 +422,7 @@ function createDatabase(dataDir) {
           Number(character.gold || 0),
           Number(character.floor || 1),
           JSON.stringify(character),
-          Number(character.updatedAt || Date.now()),
+          Number(character.updatedAt || Date.now())
         );
       }
       db.exec("COMMIT");
@@ -182,7 +465,7 @@ function createDatabase(dataDir) {
     const integrity = db.prepare("PRAGMA integrity_check").get().integrity_check;
     const files = [file, `${file}-wal`, `${file}-shm`].filter((entry) => fs.existsSync(entry)).map((entry) => fs.statSync(entry));
     return {
-      engine: "SQLite",
+      engine: process.env.VERCEL ? "SQLite (/tmp efêmero — conecte Neon DATABASE_URL)" : "SQLite",
       file: path.basename(file),
       integrity,
       accounts,
@@ -191,11 +474,35 @@ function createDatabase(dataDir) {
       combinedLevels: Number(progression.combined_levels || 0),
       totalGold: Number(progression.total_gold || 0),
       sizeBytes: files.reduce((sum, stat) => sum + stat.size, 0),
-      updatedAt: Math.max(...files.map((stat) => stat.mtimeMs)),
+      updatedAt: files.length ? Math.max(...files.map((stat) => stat.mtimeMs)) : Date.now(),
     };
   }
 
-  return { file, importLegacy, loadAccounts, loadCharacters, replaceAccounts, replaceCharacters, upsertAccount, upsertCharacter, deleteCharacter, checkpoint, close, health };
+  return {
+    isRemote: false,
+    file,
+    ready: () => Promise.resolve(),
+    syncInto: () => Promise.resolve(),
+    importLegacy,
+    loadAccounts,
+    loadCharacters,
+    replaceAccounts,
+    replaceCharacters,
+    upsertAccount,
+    upsertCharacter,
+    deleteCharacter,
+    checkpoint,
+    close,
+    health,
+  };
+}
+
+function createDatabase(dataDir, env = process.env) {
+  const connectionString = env.DATABASE_URL_POOLED || env.DATABASE_URL || env.POSTGRES_URL || "";
+  if (connectionString) {
+    return createNeonDatabase(connectionString);
+  }
+  return createSqliteDatabase(dataDir);
 }
 
 module.exports = { createDatabase };

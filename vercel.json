@@ -1,0 +1,20 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "fluid": true,
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 300,
+      "excludeFiles": "{data/**,*.log,*.bat,server/*.test.js,server/smoke-test.js,server/check-isolated.js}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "/api/index?__route=/api/:path*"
+    },
+    {
+      "source": "/ws",
+      "destination": "/api/index?__route=/ws"
+    }
+  ]
+}

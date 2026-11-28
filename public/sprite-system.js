@@ -65,7 +65,84 @@
       guardianScaleHeight = Math.max(guardianScaleHeight, frame.height);
       return frame;
     }));
+    updateClassAvatarCssVars();
   });
+
+  function renderCroppedAvatarDataUrl(sourceImg, sx, sy, sw, sh) {
+    if (!sourceImg || sw <= 0 || sh <= 0) return "";
+    const temp = document.createElement("canvas");
+    temp.width = sw;
+    temp.height = sh;
+    const tctx = temp.getContext("2d", { willReadFrequently: true });
+    tctx.imageSmoothingEnabled = false;
+    tctx.drawImage(sourceImg, sx, sy, sw, sh, 0, 0, sw, sh);
+    const data = tctx.getImageData(0, 0, sw, sh).data;
+    let minX = sw, minY = sh, maxX = -1, maxY = -1;
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        if (data[(y * sw + x) * 4 + 3] > 32) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX < minX || maxY < minY) return "";
+    const bw = maxX - minX + 1;
+    const bh = maxY - minY + 1;
+    const size = 72;
+    const out = document.createElement("canvas");
+    out.width = size;
+    out.height = size;
+    const octx = out.getContext("2d");
+    octx.imageSmoothingEnabled = false;
+    const pad = 6;
+    const scale = Math.min((size - pad * 2) / bw, (size - pad * 2) / bh);
+    const dw = Math.round(bw * scale);
+    const dh = Math.round(bh * scale);
+    const dx = Math.round((size - dw) / 2);
+    const dy = Math.round(size - pad - dh);
+    octx.drawImage(temp, minX, minY, bw, bh, dx, dy, dw, dh);
+    return out.toDataURL("image/png");
+  }
+
+  function updateClassAvatarCssVars() {
+    try {
+      const root = document.documentElement;
+      if (guardianFrames && guardianAtlas.complete && guardianAtlas.naturalWidth) {
+        const gf = guardianFrames[0]?.[0];
+        if (gf) {
+          const url = renderCroppedAvatarDataUrl(guardianAtlas, gf.x, gf.y, gf.width, gf.height);
+          if (url) root.style.setProperty("--avatar-guardiao", `url("${url}")`);
+        }
+      }
+      const source = preparedAtlas;
+      if (source) {
+        const classes = [
+          ["Arcanista", "--avatar-arcanista"],
+          ["Patrulheiro", "--avatar-patrulheiro"],
+          ["Clérigo", "--avatar-clerigo"],
+        ];
+        for (const [cls, prop] of classes) {
+          const { column, slice } = spriteCell(cls, "south", 1);
+          const sx = FRAME_LEFTS[column] ?? Math.round((column * source.width) / GRID_COLUMNS);
+          const sw = Math.min(FRAME_WIDTHS[column] || 128, source.width - sx);
+          const url = renderCroppedAvatarDataUrl(source, sx, slice.top, sw, slice.height);
+          if (url) root.style.setProperty(prop, `url("${url}")`);
+        }
+        if (!guardianFrames) {
+          const { column, slice } = spriteCell("Guardião", "south", 1);
+          const sx = FRAME_LEFTS[column] ?? 44;
+          const sw = FRAME_WIDTHS[column] || 112;
+          const url = renderCroppedAvatarDataUrl(source, sx, slice.top, sw, slice.height);
+          if (url) root.style.setProperty("--avatar-guardiao", `url("${url}")`);
+        }
+      }
+    } catch (err) {
+      console.warn("Falha ao gerar retratos das classes", err);
+    }
+  }
 
   function spriteCell(className, direction = "south", frame = 1) {
     return {
@@ -156,6 +233,7 @@
     surfaceCtx.clearRect(0, 0, surface.width, surface.height);
     surfaceCtx.putImageData(image, 0, 0);
     preparedAtlas = surface;
+    updateClassAvatarCssVars();
   }
 
   atlas.addEventListener("load", () => {

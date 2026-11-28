@@ -252,6 +252,9 @@ async function main() {
 
   const state = await fetchJson("/api/state");
   if (!Array.isArray(state.corpses)) throw new Error("Estado do mundo não trouxe lista de corpos.");
+  if (!Array.isArray(state.magicWalls)) throw new Error("Estado do mundo não trouxe lista de Muralhas Mágicas.");
+  if (!state.npcs?.some((npc) => npc.temple)) throw new Error("O mundo não trouxe os guardiões de Templo para Bênçãos.");
+  if (!Array.isArray(rejoined.player.blessings)) throw new Error("Personagem não trouxe lista de Bênçãos.");
   if (!Array.isArray(state.monsters) || state.monsters.length === 0) throw new Error("Estado do mundo não trouxe monstros.");
   const monsterKinds = new Set(state.monsters.map((monster) => monster.kind));
   if (!["boar", "wolf", "spider", "bandit", "wisp", "golem"].every((kind) => monsterKinds.has(kind))) throw new Error("O mundo não trouxe todas as famílias de oponentes.");

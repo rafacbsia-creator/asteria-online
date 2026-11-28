@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Asteria Online</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="/styles.css" />
-    <link rel="stylesheet" href="/ui-system.css?v=1" />
-    <link rel="stylesheet" href="/layout-calibration.css?v=8" />
+    <link rel="stylesheet" href="/styles.css?v=2" />
+    <link rel="stylesheet" href="/ui-system.css?v=2" />
+    <link rel="stylesheet" href="/layout-calibration.css?v=9" />
   </head>
   <body>
     <main id="game-shell">
@@ -49,7 +49,7 @@
         </div>
 
         <div class="login-footer-note">
-          <span>Status: servidor local ativo</span>
+          <span>Status: servidor online</span>
           <span>Senha protegida por hash e progresso salvo</span>
         </div>
       </section>
@@ -60,44 +60,83 @@
             <p class="eyebrow">Seleção de personagem</p>
             <h1>Escolha seu herói</h1>
           </div>
-          <button id="back-login-button" class="ghost-button">Trocar conta</button>
+          <button id="back-login-button" class="ghost-button" type="button">Trocar conta</button>
         </div>
-        <p class="intro">Escolha um personagem salvo ou crie uma nova jornada. O histórico aparece no card do personagem.</p>
+        <p class="intro">Selecione um personagem salvo para continuar sua jornada ou personalize um novo herói abaixo.</p>
 
         <section id="saved-characters" class="saved-characters">
           <div class="panel-header compact">
-            <p class="eyebrow small">Personagens salvos</p>
+            <p class="eyebrow small">Personagens salvos <span id="saved-characters-count" class="saved-count-badge">0</span></p>
             <button id="refresh-characters-button" class="ghost-button" type="button">Atualizar</button>
           </div>
           <div id="saved-character-list" class="saved-character-list"></div>
         </section>
 
-        <label>
-          Nome do herói
-          <input id="name-input" maxlength="18" value="Rafa" />
-        </label>
+        <div class="character-creation-bar">
+          <label class="hero-name-field" for="name-input">
+            <span class="field-label-title">Nome do herói</span>
+            <input id="name-input" maxlength="18" value="" placeholder="Digite o nome do herói..." autocomplete="off" />
+            <small class="field-hint">Use um nome existente para carregar ou digite um novo para criar.</small>
+          </label>
+
+          <div id="character-preview-card">
+            <div class="preview-avatar atlas-avatar" data-class="Guardião"></div>
+            <div class="preview-details">
+              <div class="preview-header-line">
+                <strong id="preview-name">Novo Herói</strong>
+                <span id="preview-mode-badge" class="preview-badge">Novo / Pronto</span>
+              </div>
+              <span id="preview-class">Guardião · Vanguarda de escudo e impacto</span>
+              <div id="preview-skills" class="preview-skills">
+                <span>⚔️ Golpe Solar</span>
+                <span>🛡️ Bastião</span>
+                <span>💥 Provocar</span>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <input id="class-input" type="hidden" value="Guardião" />
         <div id="class-card-grid">
-          <button class="class-card selected" data-class="Guardião">
-            <span class="class-icon">🛡️</span>
-            <strong>Guardião</strong>
-            <small>Vida alta, escudo e impacto em área.</small>
+          <button class="class-card selected" data-class="Guardião" type="button">
+            <div class="class-card-head">
+              <span class="class-card-avatar atlas-avatar" data-class="Guardião"></span>
+              <div class="class-card-titles">
+                <strong><span class="class-icon">🛡️</span> Guardião</strong>
+                <em class="class-role-tag">Vanguarda · Tanque</em>
+              </div>
+            </div>
+            <small>Vida alta, escudo protetor e impacto sísmico em área.</small>
           </button>
-          <button class="class-card" data-class="Arcanista">
-            <span class="class-icon">🔮</span>
-            <strong>Arcanista</strong>
-            <small>Mana alta, dano à distância e nova rúnica.</small>
+          <button class="class-card" data-class="Arcanista" type="button">
+            <div class="class-card-head">
+              <span class="class-card-avatar atlas-avatar" data-class="Arcanista"></span>
+              <div class="class-card-titles">
+                <strong><span class="class-icon">🔮</span> Arcanista</strong>
+                <em class="class-role-tag">Magia · Dano em Área</em>
+              </div>
+            </div>
+            <small>Mana elevada, projéteis arcanos à distância e nova rúnica.</small>
           </button>
-          <button class="class-card" data-class="Patrulheiro">
-            <span class="class-icon">🏹</span>
-            <strong>Patrulheiro</strong>
-            <small>Ágil, preciso e ótimo para kitar monstros.</small>
+          <button class="class-card" data-class="Patrulheiro" type="button">
+            <div class="class-card-head">
+              <span class="class-card-avatar atlas-avatar" data-class="Patrulheiro"></span>
+              <div class="class-card-titles">
+                <strong><span class="class-icon">🏹</span> Patrulheiro</strong>
+                <em class="class-role-tag">Precisão · Mobilidade</em>
+              </div>
+            </div>
+            <small>Disparos rápidos, saraivada de flechas e esquiva tática.</small>
           </button>
-          <button class="class-card" data-class="Clérigo">
-            <span class="class-icon">✨</span>
-            <strong>Clérigo</strong>
-            <small>Cura, proteção e luz contra as sombras.</small>
+          <button class="class-card" data-class="Clérigo" type="button">
+            <div class="class-card-head">
+              <span class="class-card-avatar atlas-avatar" data-class="Clérigo"></span>
+              <div class="class-card-titles">
+                <strong><span class="class-icon">✨</span> Clérigo</strong>
+                <em class="class-role-tag">Sagrado · Suporte</em>
+              </div>
+            </div>
+            <small>Cura divina, proteção luminosa e julgamento contra sombras.</small>
           </button>
         </div>
 
@@ -110,15 +149,7 @@
           <span style="--swatch:#ff6f79"></span>
         </div>
 
-        <div id="character-preview-card">
-          <div class="preview-avatar atlas-avatar" data-class="Guardião"></div>
-          <div>
-            <strong id="preview-name">Rafa</strong>
-            <span id="preview-class">Guardião · personagem local persistente</span>
-          </div>
-        </div>
-
-        <button id="join-button">Entrar no mundo</button>
+        <button id="join-button" type="button">Entrar no mundo</button>
         <p class="hint">Clique esquerdo move · clique direito usa skill · WASD/setas movem · 1/2/3 selecionam habilidades</p>
       </section>
       <div id="top-bars" class="hidden">
@@ -134,6 +165,7 @@
         <button type="button" data-command="progress" title="Abrir histórico (H)"><span>📜</span><small>H</small></button>
         <button type="button" data-command="quests" title="Abrir diário de quests (Q)"><span>❗</span><small>Q</small></button>
         <button type="button" data-command="shop" title="Abrir loja do NPC próximo"><span>⚖️</span><small>Loja</small></button>
+        <button type="button" data-command="temple" title="Altar de Bênçãos do Templo (T)"><span>🙏</span><small>Templo</small></button>
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
         <button type="button" data-command="battle" title="Alternar Lista de Batalha (B)"><span>🎯</span><small>B</small></button>
         <button type="button" data-command="bot" title="Ativar/Desativar Bot Automático (Z)"><span>🤖</span><small>Bot</small></button>
@@ -222,6 +254,7 @@
         <p class="eyebrow">Você caiu em combate</p>
         <h1>Ressurgir?</h1>
         <p class="intro">Seu histórico foi salvo. Você pode retornar ao Círculo Lunar com parte da vida restaurada.</p>
+        <p id="death-penalty-summary" class="death-penalty-summary"></p>
         <button id="respawn-button">Ressurgir no Círculo Lunar</button>
       </section>
 
@@ -307,6 +340,19 @@
         <div id="shop-list"></div>
       </section>
 
+      <section id="temple-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Santuário</p>
+            <h2 id="temple-title">Altar de Bênçãos</h2>
+          </div>
+          <span class="hint">T</span>
+        </div>
+        <div class="shop-wallet"><span>Seu ouro</span><strong id="temple-gold">0</strong></div>
+        <div id="temple-summary" class="temple-summary"></div>
+        <div id="temple-list"></div>
+      </section>
+
       <section id="corpse-panel" class="card hidden">
         <div class="panel-header">
           <div>
@@ -323,31 +369,34 @@
         <button id="loot-all-button" class="loot-all-btn" type="button">Pegar Tudo</button>
       </section>
 
+      <div id="rune-aim-banner" class="rune-aim-banner hidden" aria-live="polite"></div>
       <section id="skillbar" class="hidden"></section>
 
-      <section id="bottom-console" class="hidden">
+      <section id="bottom-console" class="hidden" aria-label="Console de mensagens">
         <div class="console-tabs" role="tablist" aria-label="Canais de mensagem">
-          <button type="button" class="active" data-chat-channel="all">Todos</button>
-          <button type="button" data-chat-channel="local">Jogadores</button>
-          <button type="button" data-chat-channel="system">Sistema</button>
+          <button type="button" class="active" data-chat-channel="all">💬 Todos</button>
+          <button type="button" data-chat-channel="local">👥 Jogadores</button>
+          <button type="button" data-chat-channel="system">📜 Sistema</button>
+          <p class="chat-title"><span id="chat-channel-title">Todos os canais</span><span id="chat-status">Enter conversa · Esc limpa</span></p>
         </div>
         <section id="chat">
-        <p class="chat-title"><span id="chat-channel-title">Todos os canais</span><span id="chat-status">Enter para conversar</span></p>
-        <div id="chat-log"></div>
-        <form id="chat-form">
-          <input id="chat-input" maxlength="160" autocomplete="off" placeholder="Mensagem local ou /pvp..." />
-          <span id="chat-counter">0/160</span>
-          <button>Enviar</button>
-        </form>
+          <div id="chat-log" aria-live="polite"></div>
+          <form id="chat-form">
+            <input id="chat-input" maxlength="160" autocomplete="off" placeholder="Digite no chat ou adura vita, adori gran mort, /bless, /pvp... (Enter)" />
+            <span id="chat-counter">0/160</span>
+            <button type="submit">Enviar</button>
+          </form>
         </section>
       </section>
     </main>
-    <script src="/world-regions.js?v=1"></script>
-    <script src="/game.js?v=7"></script>
-    <script src="/item-sprite-system.js?v=1"></script>
-    <script src="/sprite-system.js?v=16"></script>
-    <script src="/world-sprite-system.js?v=3"></script>
-    <script src="/map-expansion.js?v=1"></script>
+    <script src="/world-regions.js?v=4"></script>
+    <script src="/game.js?v=9"></script>
+    <script src="/item-sprite-system.js?v=2"></script>
+    <script src="/sprite-system.js?v=17"></script>
+    <script src="/world-sprite-system.js?v=6"></script>
+    <script src="/map-expansion.js?v=2"></script>
+  </body>
+</html>
 
 
 

@@ -33,7 +33,8 @@
   function paperDoll(player) {
     const column = classColumns[player?.className] ?? 0;
     const equipped = Object.values(player?.equipment || {}).filter(Boolean).slice(0, 4);
-    return `<span class="paper-character" style="--class-x:${column * 33.333333}%" aria-label="${escapeHtml(player?.className || "Personagem")}"></span><span class="paper-equipment">${equipped.map((item) => markup(item, "paper-item")).join("")}</span>`;
+    const cls = escapeHtml(player?.className || "Guardião");
+    return `<span class="paper-character atlas-avatar" data-class="${cls}" style="--class-x:${column * 33.333333}%" aria-label="${cls}"></span><span class="paper-equipment">${equipped.map((item) => markup(item, "paper-item")).join("")}</span>`;
   }
 
   const baseEffectOver = drawEffectOver;
