@@ -1600,15 +1600,17 @@ window.addEventListener("pointermove", (event) => {
   }
   tooltip.className = `item-hover-tooltip rarity-${escapeHtml(resolved.item.rarity || "comum")}`;
   tooltip.innerHTML = buildItemTooltipHtml(resolved.item, resolved.action);
-  const tooltipWidth = 250;
-  const tooltipHeight = tooltip.offsetHeight || 185;
-  const left = event.clientX + tooltipWidth + 24 > window.innerWidth
-    ? event.clientX - tooltipWidth - 16
-    : event.clientX + 16;
-  const top = Math.max(10, Math.min(window.innerHeight - tooltipHeight - 10, event.clientY - 24));
+  const tooltipWidth = tooltip.offsetWidth || 205;
+  const tooltipHeight = tooltip.offsetHeight || 130;
+  const left = event.clientX + tooltipWidth + 20 > window.innerWidth
+    ? event.clientX - tooltipWidth - 14
+    : event.clientX + 14;
+  const top = Math.max(8, Math.min(window.innerHeight - tooltipHeight - 8, event.clientY - 12));
   tooltip.style.left = `${Math.max(8, left)}px`;
   tooltip.style.top = `${top}px`;
 });
+window.addEventListener("blur", hideItemHoverTooltip);
+document.addEventListener("pointerleave", hideItemHoverTooltip);
 
 function openItemContextMenu(item, clientX, clientY) {
   if (!item) return;
