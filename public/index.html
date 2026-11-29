@@ -7,7 +7,7 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css?v=2" />
     <link rel="stylesheet" href="/ui-system.css?v=2" />
-    <link rel="stylesheet" href="/layout-calibration.css?v=16" />
+    <link rel="stylesheet" href="/layout-calibration.css?v=17" />
   </head>
   <body>
     <main id="game-shell">
@@ -170,6 +170,7 @@
         <button type="button" data-command="depot" title="Abrir Baú da Cidade (V)"><span>📦</span><small>Baú</small></button>
         <button type="button" data-command="forge" title="Abrir Forja da Cidade (G)"><span>🔨</span><small>Forja</small></button>
         <button type="button" data-command="market" title="Market Online entre Jogadores (M)"><span>🏪</span><small>Market</small></button>
+        <button type="button" data-command="party" title="Grupo / Party Online (P)"><span>👥</span><small>Grupo</small></button>
         <button type="button" data-command="temple" title="Altar de Bênçãos do Templo (T)"><span>🙏</span><small>Templo</small></button>
         <button type="button" data-command="leaderboard" title="Ranking Global Online (L)"><span>🏆</span><small>Rank</small></button>
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
@@ -410,6 +411,21 @@
         <div id="market-list" class="forge-list"></div>
       </section>
 
+      <section id="party-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Cooperação Online</p>
+            <h2>Grupo / Party</h2>
+          </div>
+          <span class="hint">P</span>
+        </div>
+        <div id="party-status" class="temple-summary">Cace em grupo (+15% XP por aliado próximo + progresso compartilhado de Tasks). Use <strong>/p texto</strong> no chat.</div>
+        <div id="party-invite-banner" class="hidden"></div>
+        <div id="party-members" class="forge-list"></div>
+        <p class="eyebrow small" style="margin-top:8px;">Aventureiros próximos online</p>
+        <div id="party-nearby" class="forge-list"></div>
+      </section>
+
       <section id="leaderboard-panel" class="card hidden">
         <div class="panel-header">
           <div>
@@ -458,7 +474,7 @@
       </section>
     </main>
     <script src="/world-regions.js?v=4"></script>
-    <script src="/game.js?v=18"></script>
+    <script src="/game.js?v=19"></script>
     <script src="/item-sprite-system.js?v=2"></script>
     <script src="/sprite-system.js?v=17"></script>
     <script src="/world-sprite-system.js?v=7"></script>

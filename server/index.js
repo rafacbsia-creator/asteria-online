@@ -43,6 +43,17 @@ const {
   createMarketListing,
   listActiveListings,
 } = require("./market");
+const {
+  findPlayerParty,
+  createParty,
+  inviteToParty,
+  acceptPartyInvite,
+  declinePartyInvite,
+  leaveParty,
+  kickFromParty,
+  computePartyXpShares,
+  serializePartyForPlayer,
+} = require("./party");
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -390,6 +401,7 @@ function classAttackProficiency(player) {
 }
 
 const players = new Map();
+const parties = new Map();
 const sockets = new Set();
 const effects = [];
 const corpses = [];
@@ -959,6 +971,7 @@ function publicPlayer(player) {
     quests: QUEST_DEFINITIONS.filter((q) => !q.floor || q.floor <= Math.max(4, Number(player.floor || 1))).map((quest) => ({ ...quest, ...(baseQuests(player.quests)[quest.id] || {}) })),
     huntingTasks: serializeHuntingTasksForClient(player.huntingTasks),
     forgeRecipes: FORGE_RECIPES,
+    party: serializePartyForPlayer(parties, players, player),
     conditions: playerConditions(player),
     inSafeArea: isInSafeArea(player),
     skills: getClassConfig(player.className).skills,
@@ -1467,11 +1480,32 @@ function awardKill(player, monster) {
   player.stats.kills += 1;
   if (monster.elite) player.stats.eliteKills += 1;
   const floorBonus = 1 + (Number(monster.floor || 1) - 1) * 0.1;
-  const xpEarned = Math.round(monster.xp * floorBonus);
-  player.stats.xpEarned += xpEarned;
+  const baseXpEarned = Math.round(monster.xp * floorBonus);
   const goldEarned = Math.max(1, Math.round((Number(monster.gold || 1) + Math.floor(Math.random() * (monster.elite ? 12 : 7))) * floorBonus));
-  player.xp += xpEarned;
-  addHistory(player, "kill", `Derrotou ${monster.type} e ganhou ${xpEarned} XP.`, { monsterId: monster.id, elite: monster.elite });
+  const party = findPlayerParty(parties, player.id);
+  const partyMembers = party ? party.memberIds.map((id) => players.get(id)).filter(Boolean) : [player];
+  const xpShares = computePartyXpShares(baseXpEarned, player, partyMembers);
+  const killerShare = xpShares.find((s) => s.player.id === player.id) || { xp: baseXpEarned, bonusPct: 0 };
+  const xpEarned = killerShare.xp;
+  for (const share of xpShares) {
+    const member = share.player;
+    member.stats = { ...baseStats(), ...(member.stats || {}) };
+    member.stats.xpEarned += share.xp;
+    member.xp += share.xp;
+    if (member.id !== player.id) {
+      const allyTask = recordTaskKill(member.huntingTasks, monster);
+      if (allyTask.updated) {
+        member.huntingTasks = allyTask.state;
+        if (allyTask.justCompleted) {
+          addHistory(member, "task", `Task concluída em grupo: ${allyTask.task.title}!`);
+        }
+      }
+      addEffect({ type: "loot", x: member.x, y: member.y, text: `Grupo +${share.xp} XP (+${share.bonusPct}%)` });
+      processLevelUps(member);
+      persistPlayer(member);
+    }
+  }
+  addHistory(player, "kill", `Derrotou ${monster.type} e ganhou ${xpEarned} XP${killerShare.bonusPct ? ` (Grupo +${killerShare.bonusPct}%)` : ""}.`, { monsterId: monster.id, elite: monster.elite });
   if (player.stats.kills >= 1) unlockAchievement(player, "first-kill", "Primeira Caçada", "Derrotou o primeiro monstro.");
   if (player.stats.kills >= 10) unlockAchievement(player, "ten-kills", "Caçador da Clareira", "Derrotou 10 monstros.");
   if (player.stats.eliteKills >= 1) unlockAchievement(player, "elite-kill", "Queda do Elite", "Derrotou uma criatura elite.");
@@ -2518,12 +2552,63 @@ function handleCommand(player, body) {
     forgeUpgradeItem(player, String(body.targetUid || ""));
     return;
   }
+  if (body.type === "partyCreate") {
+    const res = createParty(parties, player.id);
+    if (!res.ok) addEffect({ type: "hit", x: player.x, y: player.y, text: res.error });
+    else addChat("Grupo", `👥 ${player.name} criou um grupo (até 4 jogadores · +15% XP por aliado próximo).`, { channel: "local" });
+    return;
+  }
+  if (body.type === "partyInvite") {
+    const target = players.get(String(body.targetId || ""));
+    if (!target) {
+      addEffect({ type: "hit", x: player.x, y: player.y, text: "Jogador não encontrado online." });
+      return;
+    }
+    const res = inviteToParty(parties, player.id, target.id);
+    if (!res.ok) addEffect({ type: "hit", x: player.x, y: player.y, text: res.error });
+    else addChat("Grupo", `👥 ${player.name} convidou ${target.name} para o grupo.`, { channel: "local" });
+    return;
+  }
+  if (body.type === "partyAccept") {
+    const res = acceptPartyInvite(parties, player.id);
+    if (!res.ok) addEffect({ type: "hit", x: player.x, y: player.y, text: res.error });
+    else addChat("Grupo", `👥 ${player.name} entrou no grupo!`, { channel: "local" });
+    return;
+  }
+  if (body.type === "partyDecline") {
+    declinePartyInvite(parties, player.id);
+    return;
+  }
+  if (body.type === "partyLeave") {
+    const res = leaveParty(parties, player.id);
+    if (res.ok) addChat("Grupo", `👥 ${player.name} saiu do grupo.`, { channel: "local" });
+    return;
+  }
+  if (body.type === "partyKick") {
+    const target = players.get(String(body.targetId || ""));
+    const res = kickFromParty(parties, player.id, String(body.targetId || ""));
+    if (!res.ok) addEffect({ type: "hit", x: player.x, y: player.y, text: res.error });
+    else addChat("Grupo", `👥 ${target?.name || "Membro"} foi removido do grupo.`, { channel: "local" });
+    return;
+  }
   if (body.type === "chat") {
     const now = Date.now();
     const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, 160);
     if (!text || now - Number(player.lastChatAt || 0) < 800) return;
     player.lastChatAt = now;
     const lowerText = text.toLowerCase();
+    if (lowerText.startsWith("/p ")) {
+      const party = findPlayerParty(parties, player.id);
+      if (!party) {
+        addEffect({ type: "hit", x: player.x, y: player.y, text: "Você não está em um grupo." });
+        return;
+      }
+      const msg = text.slice(3).trim();
+      if (msg) {
+        addChat(`[Grupo] ${player.name}`, msg, { channel: "local", kind: "player" });
+      }
+      return;
+    }
     if (lowerText === "/pvp") {
       togglePvp(player);
       return;

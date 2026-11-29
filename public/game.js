@@ -90,6 +90,10 @@ const marketSearchInput = document.querySelector("#market-search-input");
 const marketStatusEl = document.querySelector("#market-status");
 const marketList = document.querySelector("#market-list");
 const refreshMarketButton = document.querySelector("#refresh-market-button");
+const partyPanel = document.querySelector("#party-panel");
+const partyInviteBanner = document.querySelector("#party-invite-banner");
+const partyMembersEl = document.querySelector("#party-members");
+const partyNearbyEl = document.querySelector("#party-nearby");
 const leaderboardPanel = document.querySelector("#leaderboard-panel");
 const leaderboardList = document.querySelector("#leaderboard-list");
 const refreshLeaderboardButton = document.querySelector("#refresh-leaderboard-button");
@@ -140,6 +144,7 @@ let templeOpen = false;
 let depotOpen = false;
 let forgeOpen = false;
 let marketOpen = false;
+let partyOpen = false;
 let activeMarketTab = "browse";
 let marketListingsCache = [];
 let leaderboardOpen = false;
@@ -215,6 +220,7 @@ function closeFloatingGamePanels() {
   depotOpen = false;
   forgeOpen = false;
   marketOpen = false;
+  partyOpen = false;
   leaderboardOpen = false;
   activeRuneAim = null;
   pendingRuneCast = null;
@@ -230,6 +236,7 @@ function closeFloatingGamePanels() {
   depotPanel?.classList.add("hidden");
   forgePanel?.classList.add("hidden");
   marketPanel?.classList.add("hidden");
+  partyPanel?.classList.add("hidden");
   leaderboardPanel?.classList.add("hidden");
   skillsPanel.classList.add("hidden");
   deathPanel.classList.add("hidden");
@@ -761,6 +768,7 @@ function syncCommandDock() {
   commandDock.querySelector('[data-command="depot"]')?.classList.toggle("active", depotOpen);
   commandDock.querySelector('[data-command="forge"]')?.classList.toggle("active", forgeOpen);
   commandDock.querySelector('[data-command="market"]')?.classList.toggle("active", marketOpen);
+  commandDock.querySelector('[data-command="party"]')?.classList.toggle("active", partyOpen);
   commandDock.querySelector('[data-command="leaderboard"]')?.classList.toggle("active", leaderboardOpen);
   commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
   commandDock.querySelector('[data-command="battle"]')?.classList.toggle("active", settings.showBattleList);
@@ -886,6 +894,7 @@ function toggleDepotPanel() {
   if (depotOpen) {
     renderDepot();
   renderForge();
+  renderParty();
   }
   syncCommandDock();
 }
@@ -931,6 +940,16 @@ function toggleMarketPanel() {
   if (marketOpen) {
     renderMarket();
     loadMarket();
+  }
+  syncCommandDock();
+}
+
+function togglePartyPanel() {
+  if (!partyPanel) return;
+  partyOpen = !partyOpen;
+  partyPanel.classList.toggle("hidden", !partyOpen);
+  if (partyOpen) {
+    renderParty();
   }
   syncCommandDock();
 }
@@ -1038,6 +1057,7 @@ function closeTopGamePanel() {
   if (depotPanel && !depotPanel.classList.contains("hidden")) { depotOpen = false; depotPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (forgePanel && !forgePanel.classList.contains("hidden")) { forgeOpen = false; forgePanel.classList.add("hidden"); syncCommandDock(); return; }
   if (marketPanel && !marketPanel.classList.contains("hidden")) { marketOpen = false; marketPanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (partyPanel && !partyPanel.classList.contains("hidden")) { partyOpen = false; partyPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (leaderboardPanel && !leaderboardPanel.classList.contains("hidden")) { leaderboardOpen = false; leaderboardPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
@@ -1057,6 +1077,7 @@ commandDock.addEventListener("click", (event) => {
   if (command === "depot") toggleDepotPanel();
   if (command === "forge") toggleForgePanel();
   if (command === "market") toggleMarketPanel();
+  if (command === "party") togglePartyPanel();
   if (command === "temple") toggleTemplePanel();
   if (command === "leaderboard") toggleLeaderboardPanel();
   if (command === "skills") toggleSkillsPanel();
@@ -1381,6 +1402,7 @@ function applyWorldState(payload) {
   renderTemple();
   renderDepot();
   renderForge();
+  renderParty();
   renderTopBars();
   renderSkillsPanel();
   renderCorpsePanel();
@@ -1558,6 +1580,10 @@ window.addEventListener("keydown", (event) => {
   }
   if (key === "m") {
     toggleMarketPanel();
+    return;
+  }
+  if (key === "p") {
+    togglePartyPanel();
     return;
   }
   if (key === "l") {
@@ -1991,6 +2017,23 @@ marketSearchInput?.addEventListener("input", () => {
 
 refreshMarketButton?.addEventListener("click", () => {
   loadMarket();
+});
+
+partyPanel?.addEventListener("click", (event) => {
+  if (!me) return;
+  if (event.target.closest("[data-party-create]")) { send({ type: "partyCreate" }); return; }
+  if (event.target.closest("[data-party-accept]")) { send({ type: "partyAccept" }); return; }
+  if (event.target.closest("[data-party-decline]")) { send({ type: "partyDecline" }); return; }
+  if (event.target.closest("[data-party-leave]")) { send({ type: "partyLeave" }); return; }
+  const inviteBtn = event.target.closest("[data-party-invite]");
+  if (inviteBtn && !inviteBtn.disabled) {
+    send({ type: "partyInvite", targetId: inviteBtn.dataset.partyInvite });
+    return;
+  }
+  const kickBtn = event.target.closest("[data-party-kick]");
+  if (kickBtn && !kickBtn.disabled) {
+    send({ type: "partyKick", targetId: kickBtn.dataset.partyKick });
+  }
 });
 
 marketList?.addEventListener("click", async (event) => {
@@ -3584,6 +3627,74 @@ function renderMarket() {
       </article>
     `;
   }).join("");
+}
+
+function renderParty() {
+  if (!me || !partyPanel || partyPanel.classList.contains("hidden")) return;
+  const party = me.party || { inParty: false, members: [], pendingInvite: null, maxSize: 4 };
+  if (partyInviteBanner) {
+    if (party.pendingInvite) {
+      partyInviteBanner.classList.remove("hidden");
+      partyInviteBanner.innerHTML = `
+        <article class="forge-row" style="border-color:#d4a648;margin-bottom:6px;">
+          <div class="forge-row-top">
+            <div class="forge-row-title"><span>📨 Convite de <strong>${escapeHtml(party.pendingInvite.leaderName)}</strong></span></div>
+          </div>
+          <div class="task-actions">
+            <button type="button" class="forge-btn" data-party-accept="1">✓ Aceitar</button>
+            <button type="button" class="ghost-button" data-party-decline="1">✕ Recusar</button>
+          </div>
+        </article>
+      `;
+    } else {
+      partyInviteBanner.classList.add("hidden");
+      partyInviteBanner.innerHTML = "";
+    }
+  }
+  if (partyMembersEl) {
+    if (!party.inParty) {
+      partyMembersEl.innerHTML = `
+        <button type="button" class="forge-btn" data-party-create="1">👥 Criar Grupo (até ${Number(party.maxSize || 4)} jogadores)</button>
+      `;
+    } else {
+      const membersHtml = (party.members || []).map((m) => {
+        const hpPct = Math.max(0, Math.min(100, Math.round((Number(m.hp || 0) / Math.max(1, Number(m.maxHp || 1))) * 100)));
+        const crown = m.isLeader ? "👑 " : "";
+        const kickBtn = party.isLeader && m.id !== me.id
+          ? `<button type="button" class="ghost-button" data-party-kick="${escapeHtml(m.id)}">Remover</button>`
+          : "";
+        return `
+          <article class="forge-row">
+            <div class="forge-row-top">
+              <div class="forge-row-title"><span>${crown}${escapeHtml(m.name)}</span><span class="forge-tier-badge">Nv. ${m.level}</span></div>
+              <small>${escapeHtml(m.className)} · Andar ${m.floor}</small>
+            </div>
+            <div class="party-hp-bar"><span style="width:${hpPct}%"></span></div>
+            <div class="forge-row-meta"><span>HP: ${m.hp}/${m.maxHp}${m.dead ? " (Caído)" : ""}</span>${kickBtn}</div>
+          </article>
+        `;
+      }).join("");
+      partyMembersEl.innerHTML = `${membersHtml}<button type="button" class="ghost-button" data-party-leave="1" style="margin-top:4px;">↩️ Sair do Grupo</button>`;
+    }
+  }
+  if (partyNearbyEl) {
+    const memberSet = new Set((party.members || []).map((m) => m.id));
+    const others = (state.players || []).filter((p) => p && p.id !== me.id && !memberSet.has(p.id));
+    if (!others.length) {
+      partyNearbyEl.innerHTML = `<div class="shop-empty">Nenhum outro aventureiro próximo no momento.</div>`;
+    } else {
+      const canInvite = !party.inParty || (party.isLeader && (party.members || []).length < Number(party.maxSize || 4));
+      partyNearbyEl.innerHTML = others.map((p) => `
+        <article class="forge-row">
+          <div class="forge-row-top">
+            <div class="forge-row-title"><span>${escapeHtml(p.name)}</span><span class="forge-tier-badge">Nv. ${Number(p.level || 1)}</span></div>
+            <small>${escapeHtml(p.className || "")} · Andar ${Number(p.floor || 1)}</small>
+          </div>
+          <button type="button" class="forge-btn" data-party-invite="${escapeHtml(p.id)}" ${canInvite ? "" : "disabled"}>+ Convidar para Grupo</button>
+        </article>
+      `).join("");
+    }
+  }
 }
 
 function renderDeathPanel() {

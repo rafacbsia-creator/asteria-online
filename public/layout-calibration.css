@@ -2589,3 +2589,28 @@ html body #settings-panel.panel:not(.hidden) {
   border: 1px solid #635129 !important;
   border-radius: 2px !important;
 }
+
+#party-panel {
+  position: fixed !important;
+  left: 16px !important;
+  top: 42px !important;
+  width: min(350px, calc(100vw - 240px)) !important;
+  max-height: calc(100vh - 242px) !important;
+  overflow-y: auto !important;
+  z-index: 9 !important;
+  padding: 10px 12px !important;
+}
+
+.party-hp-bar {
+  width: 100% !important;
+  height: 6px !important;
+  border-radius: 2px !important;
+  background: rgba(0, 0, 0, 0.55) !important;
+  overflow: hidden !important;
+}
+
+.party-hp-bar span {
+  display: block !important;
+  height: 100% !important;
+  background: linear-gradient(90deg, #3bbf6d, #79e899) !important;
+}
