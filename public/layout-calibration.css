@@ -37,7 +37,8 @@ body.game-active #top-bars {
   top: 8px !important;
   left: 8px !important;
   transform: none !important;
-  width: min(420px, calc(100vw - var(--side-width) - 430px)) !important;
+  width: min(340px, calc(100vw - var(--side-width) - 520px)) !important;
+  min-width: 170px !important;
   height: 24px !important;
   display: grid !important;
   grid-template-columns: 1fr 1fr !important;
@@ -88,14 +89,17 @@ body.game-active .top-bar span {
 body.game-active #command-dock {
   position: absolute !important;
   top: 6px !important;
-  right: calc(var(--side-width) + 8px) !important;
+  right: calc(var(--side-width) + 14px) !important;
   z-index: 10 !important;
   display: flex !important;
   flex-direction: row !important;
   align-items: center !important;
-  gap: 2px !important;
+  gap: 3px !important;
   padding: 2px 4px !important;
   height: 26px !important;
+  max-width: calc(100vw - var(--side-width) - 200px) !important;
+  overflow-x: auto !important;
+  scrollbar-width: none !important;
   border: 1px solid #080a0a !important;
   background: rgba(27, 31, 32, .94) !important;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08), 0 3px 10px rgba(0, 0, 0, .45) !important;
@@ -105,16 +109,18 @@ body.game-active #command-dock {
 body.game-active #command-dock.hidden { display: none !important; }
 
 body.game-active #command-dock button {
-  width: 30px !important;
-  min-width: 30px !important;
-  height: 22px !important;
-  min-height: 22px !important;
-  display: flex !important;
+  width: auto !important;
+  min-width: 26px !important;
+  height: 21px !important;
+  min-height: 21px !important;
+  display: inline-flex !important;
   flex-direction: row !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 1px !important;
-  padding: 0 2px !important;
+  gap: 3px !important;
+  padding: 0 5px !important;
+  white-space: nowrap !important;
+  flex: 0 0 auto !important;
   border: 1px solid #141718 !important;
   border-radius: 2px !important;
   color: #e7e2d6 !important;
@@ -1282,11 +1288,12 @@ body.game-active .panel:not(.auth-panel) .panel-header h2,
 /* Mochila / Inventário */
 #inventory {
   position: absolute !important;
-  top: 38px !important;
-  right: calc(var(--side-width) + 8px) !important;
-  width: 254px !important;
-  max-height: calc(100vh - 150px) !important;
+  top: 42px !important;
+  right: calc(var(--side-width) + 14px) !important;
+  width: min(244px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
   overflow-y: auto !important;
+  scrollbar-width: thin !important;
   padding: 5px !important;
   z-index: 20 !important;
 }
@@ -1404,11 +1411,12 @@ body.game-active .panel:not(.auth-panel) .panel-header h2,
 /* Painel de Skills */
 #skills-panel {
   position: absolute !important;
-  top: 38px !important;
-  right: calc(var(--side-width) + 8px) !important;
-  width: 254px !important;
-  max-height: calc(100vh - 150px) !important;
+  top: 42px !important;
+  right: calc(var(--side-width) + 14px) !important;
+  width: min(240px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
   overflow-y: auto !important;
+  scrollbar-width: thin !important;
   padding: 5px !important;
   z-index: 21 !important;
 }
@@ -1486,11 +1494,12 @@ body.game-active .panel:not(.auth-panel) .panel-header h2,
 /* Painel de Crônica / Conquistas */
 #progress-panel {
   position: absolute !important;
-  top: 38px !important;
-  right: calc(var(--side-width) + 8px) !important;
-  width: 264px !important;
-  max-height: calc(100vh - 150px) !important;
+  top: 42px !important;
+  right: calc(var(--side-width) + 14px) !important;
+  width: min(252px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
   overflow-y: auto !important;
+  scrollbar-width: thin !important;
   padding: 5px !important;
   z-index: 22 !important;
 }
@@ -1531,12 +1540,13 @@ body.game-active .panel:not(.auth-panel) .panel-header h2,
 /* Painel de Quests */
 #quests-panel {
   position: absolute !important;
-  top: 38px !important;
-  left: 50% !important;
-  transform: translateX(-50%) !important;
-  width: min(380px, calc(100vw - var(--side-width) - 20px)) !important;
-  max-height: calc(100vh - 150px) !important;
+  top: 42px !important;
+  left: 14px !important;
+  transform: none !important;
+  width: min(330px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
   overflow-y: auto !important;
+  scrollbar-width: thin !important;
   padding: 6px 8px !important;
   z-index: 25 !important;
 }
@@ -1595,11 +1605,12 @@ body.game-active .panel:not(.auth-panel) .panel-header h2,
 /* Painel da Loja de NPCs */
 #shop-panel {
   position: absolute !important;
-  top: 38px !important;
-  right: calc(var(--side-width) + 8px) !important;
-  width: 284px !important;
-  max-height: calc(100vh - 150px) !important;
+  top: 42px !important;
+  right: calc(var(--side-width) + 14px) !important;
+  width: min(274px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
   overflow-y: auto !important;
+  scrollbar-width: thin !important;
   padding: 5px !important;
   z-index: 20 !important;
 }
@@ -1971,11 +1982,12 @@ html body #settings-panel.panel:not(.hidden) {
 /* Painel de Despojos / Loot de Corpos */
 #corpse-panel {
   position: absolute !important;
-  top: 38px !important;
-  right: calc(var(--side-width) + 8px) !important;
-  width: 260px !important;
-  max-height: calc(100vh - 150px) !important;
+  top: 42px !important;
+  right: calc(var(--side-width) + 14px) !important;
+  width: min(244px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
   overflow-y: auto !important;
+  scrollbar-width: thin !important;
   padding: 6px !important;
   z-index: 24 !important;
 }
@@ -2082,12 +2094,13 @@ html body #settings-panel.panel:not(.hidden) {
 
 #temple-panel {
   position: absolute !important;
-  top: 38px !important;
+  top: 42px !important;
   left: 14px !important;
-  width: min(330px, calc(100vw - var(--side-width) - 28px)) !important;
-  max-height: calc(100vh - 196px) !important;
+  width: min(310px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
   overflow-y: auto !important;
-  padding: 8px !important;
+  scrollbar-width: thin !important;
+  padding: 7px !important;
   z-index: 23 !important;
 }
 
