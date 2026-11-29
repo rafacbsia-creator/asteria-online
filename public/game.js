@@ -2368,13 +2368,16 @@ function isLineClear(x1, y1, x2, y2, colliders, pad = 16) {
   return true;
 }
 
-function findPath(start, goal, colliders, pad = 16) {
+function findPath(start, goal, colliders, pad = 22) {
   if (isLineClear(start.x, start.y, goal.x, goal.y, colliders, pad)) {
     return [goal];
   }
 
+  const maxW = Number(world.width || 4800) - 60;
+  const maxH = Number(world.height || 3200) - 60;
+  const inBounds = (pt) => pt.x >= 60 && pt.x <= maxW && pt.y >= 60 && pt.y <= maxH;
   const nodes = [start];
-  const cornerPad = Math.max(22, pad + 10);
+  const cornerPad = Math.max(30, pad + 12);
   for (let i = 0; i < colliders.length; i++) {
     const c = colliders[i];
     const pts = [
@@ -2384,7 +2387,7 @@ function findPath(start, goal, colliders, pad = 16) {
       { x: c.x - cornerPad, y: c.y + c.height + cornerPad },
     ];
     for (const pt of pts) {
-      if (!pointCollidesWithObstacle(pt.x, pt.y, 13, colliders)) {
+      if (inBounds(pt) && !pointCollidesWithObstacle(pt.x, pt.y, 16, colliders)) {
         nodes.push(pt);
       }
     }
@@ -4937,17 +4940,42 @@ function updateBotStatusUi() {
   }
 }
 
+const botIgnoredTargets = new Map();
+let botPatrolIndex = 0;
+let botCheckPosX = 0;
+let botCheckPosY = 0;
+let botCheckPosAt = 0;
+let botUnstuckUntil = 0;
+
+function pickUnstuckPoint(mePos, floor) {
+  const colliders = getClientColliders(floor, { treatCityAsSolidBox: !me?.inSafeArea });
+  const maxW = Number(world.width || 4800) - 80;
+  const maxH = Number(world.height || 3200) - 80;
+  const angles = [0, Math.PI / 2, Math.PI, -Math.PI / 2, Math.PI / 4, (3 * Math.PI) / 4, -Math.PI / 4, (-3 * Math.PI) / 4];
+  const baseOffset = Math.floor(Math.random() * angles.length);
+  for (let i = 0; i < angles.length; i += 1) {
+    const ang = angles[(baseOffset + i) % angles.length];
+    const tx = Math.max(80, Math.min(maxW, Math.round(mePos.x + Math.cos(ang) * 140)));
+    const ty = Math.max(80, Math.min(maxH, Math.round(mePos.y + Math.sin(ang) * 140)));
+    if (!pointCollidesWithObstacle(tx, ty, 20, colliders) && isLineClear(mePos.x, mePos.y, tx, ty, colliders, 18)) {
+      return { x: tx, y: ty };
+    }
+  }
+  const city = activeSettlement();
+  return city ? { x: city.x, y: city.y + (city.height || 510) / 2 + 120 } : { x: mePos.x, y: mePos.y + 120 };
+}
+
 function setBotNavDestination(dest, corpseId = null) {
   const now = Date.now();
   if (clickDestination && lastBotNavGoal) {
     const distFromGoal = Math.hypot(lastBotNavGoal.x - dest.x, lastBotNavGoal.y - dest.y);
-    if (distFromGoal < 55 && now - lastBotNavAt < 1200) {
+    if (distFromGoal < 55 && now - lastBotNavAt < 900) {
       return;
     }
   }
   lastBotNavGoal = { x: dest.x, y: dest.y };
   lastBotNavAt = now;
-  setNavDestination(dest, corpseId);
+  setNavDestination(dest, corpseId, { treatCityAsSolidBox: Boolean(me && !me.inSafeArea) });
 }
 
 function updateBot() {
@@ -4955,6 +4983,27 @@ function updateBot() {
   const now = Date.now();
   if (now - lastBotActionAt < 140) return;
   lastBotActionAt = now;
+
+  // Detector real de travamento: se tentando andar e não saiu do lugar em 1.4s, desvia imediatamente
+  if (!botCheckPosAt || Math.hypot(me.x - botCheckPosX, me.y - botCheckPosY) > 14) {
+    botCheckPosX = me.x;
+    botCheckPosY = me.y;
+    botCheckPosAt = now;
+  } else if (clickDestination && now - botCheckPosAt > 1400 && now > botUnstuckUntil) {
+    if (combatTargetId) {
+      botIgnoredTargets.set(combatTargetId, now + 10000);
+      combatTargetId = null;
+    }
+    const detour = pickUnstuckPoint(me, Number(me.floor || 1));
+    botUnstuckUntil = now + 1200;
+    botCheckPosAt = now;
+    lastBotNavGoal = null;
+    botStatus = "Desviando de obstáculo...";
+    updateBotStatusUi();
+    setNavDestination(detour, null, { treatCityAsSolidBox: Boolean(!me.inSafeArea) });
+    return;
+  }
+  if (now < botUnstuckUntil && clickDestination) return;
 
   // 1. Sobrevivência e Autocura
   const hpPct = (me.hp || 1) / (me.maxHp || 1);
@@ -5068,15 +5117,24 @@ function updateBot() {
 
   // 5. Seleção de Monstro e Combate Automático
   const currentFloor = Number(me.floor || 1);
-  const floorMonsters = (state.monsters || [])
+  for (const [id, until] of botIgnoredTargets.entries()) {
+    if (until <= now) botIgnoredTargets.delete(id);
+  }
+  const allFloorMonsters = (state.monsters || [])
     .filter((m) => m.hp > 0 && Number(m.floor || 1) === currentFloor)
     .map((m) => ({ monster: m, dist: Math.hypot(m.x - me.x, m.y - me.y) }))
     .sort((a, b) => a.dist - b.dist);
+  const nonIgnored = allFloorMonsters.filter((entry) => !botIgnoredTargets.has(entry.monster.id));
+  const floorMonsters = nonIgnored.length ? nonIgnored : allFloorMonsters;
 
   if (floorMonsters.length === 0) {
     const huntRegions = globalThis.ASTERIA_REGIONS?.regions(currentFloor) || [];
-    const targetRegion = huntRegions[0] || { x: 1050, y: 2250 };
-    botStatus = "Patrulhando campos de caça...";
+    let targetRegion = huntRegions[botPatrolIndex % Math.max(1, huntRegions.length)] || { x: 1050, y: 2250 };
+    if (huntRegions.length > 1 && Math.hypot(me.x - targetRegion.x, me.y - targetRegion.y) < 130) {
+      botPatrolIndex = (botPatrolIndex + 1) % huntRegions.length;
+      targetRegion = huntRegions[botPatrolIndex];
+    }
+    botStatus = `Patrulhando ${targetRegion.name || "campos de caça"}...`;
     combatTargetId = null;
     updateBotStatusUi();
     setBotNavDestination(targetRegion);
@@ -5084,13 +5142,14 @@ function updateBot() {
   }
 
   let target = null;
-  if (combatTargetId) {
+  if (combatTargetId && !botIgnoredTargets.has(combatTargetId)) {
     target = floorMonsters.find((entry) => entry.monster.id === combatTargetId)?.monster;
-    if (target && Math.hypot(target.x - me.x, target.y - me.y) > 600) target = null;
+    if (target && Math.hypot(target.x - me.x, target.y - me.y) > 650) target = null;
   }
 
   if (target && target.id === botLastTargetId) {
-    if (now - botTargetStuckSince > 6000) {
+    if (now - botTargetStuckSince > 4500 && Math.hypot(target.x - me.x, target.y - me.y) > 150) {
+      botIgnoredTargets.set(target.id, now + 10000);
       target = null;
       botTargetStuckSince = now;
     }
@@ -5100,7 +5159,8 @@ function updateBot() {
   }
 
   if (!target) {
-    target = floorMonsters[0].monster;
+    const nextEntry = floorMonsters.find((entry) => entry.monster.id !== botLastTargetId) || floorMonsters[0];
+    target = nextEntry.monster;
     combatTargetId = target.id;
     botLastTargetId = target.id;
     botTargetStuckSince = now;
