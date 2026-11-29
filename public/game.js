@@ -4941,6 +4941,8 @@ function updateBotStatusUi() {
 }
 
 const botIgnoredTargets = new Map();
+const botIgnoredCorpses = new Map();
+const botCorpseAttempts = new Map();
 let botPatrolIndex = 0;
 let botCheckPosX = 0;
 let botCheckPosY = 0;
@@ -5084,16 +5086,37 @@ function updateBot() {
   }
 
   // 4. Auto-Loot de Despojos Próprios (ou livres de proteção)
+  for (const [cid, until] of botIgnoredCorpses.entries()) {
+    if (until <= now) botIgnoredCorpses.delete(cid);
+  }
+  const invList = me.inventory || [];
+  const invLimit = Number(me.inventoryLimit || 24);
+  const bagFull = invList.length >= invLimit;
+  const canTakeItem = (it) => {
+    if (!it) return false;
+    if (!bagFull) return true;
+    const isStackable = it.stackable === true || it.kind === "consumivel" || it.kind === "consumível" || it.kind === "runa" || it.kind === "material";
+    if (!isStackable) return false;
+    return invList.some((inv) => inv.id === it.id && Number(inv.qty || 1) < Number(inv.maxStack || 99));
+  };
+
   const nearbyCorpses = (state.corpses || [])
     .filter((c) => {
       if (Number(c.floor || 1) !== Number(me.floor || 1)) return false;
-      const hasLoot = (c.gold || 0) > 0 || (c.items && c.items.length > 0);
-      if (!hasLoot) return false;
+      if (botIgnoredCorpses.has(c.id)) return false;
+      const hasGold = Number(c.gold || 0) > 0;
+      const hasCollectableItems = Array.isArray(c.items) && c.items.some(canTakeItem);
+      if (!hasGold && !hasCollectableItems) return false;
       const isMyKill = !c.killerId || c.killerId === me.id;
       const isPublic = now > (c.createdAt || 0) + 18000;
       return isMyKill || isPublic;
     })
-    .map((c) => ({ corpse: c, dist: Math.hypot(c.x - me.x, c.y - me.y) }))
+    .map((c) => ({
+      corpse: c,
+      dist: Math.hypot(c.x - me.x, c.y - me.y),
+      hasGold: Number(c.gold || 0) > 0,
+      hasCollectableItems: Array.isArray(c.items) && c.items.some(canTakeItem),
+    }))
     .filter((entry) => entry.dist <= 260)
     .sort((a, b) => a.dist - b.dist);
 
@@ -5102,13 +5125,25 @@ function updateBot() {
     if (closestCorpse.dist <= 68) {
       if (now - lastBotLootAt > 400) {
         lastBotLootAt = now;
-        send({ type: "loot_corpse", corpseId: closestCorpse.corpse.id, takeAll: true });
-        botStatus = "Coletando despojos!";
+        const cid = closestCorpse.corpse.id;
+        const tries = (botCorpseAttempts.get(cid) || 0) + 1;
+        botCorpseAttempts.set(cid, tries);
+        if (tries >= 2) {
+          botIgnoredCorpses.set(cid, now + 30000);
+          botCorpseAttempts.delete(cid);
+        }
+        if (closestCorpse.hasCollectableItems) {
+          send({ type: "loot_corpse", corpseId: cid, takeAll: true });
+          botStatus = "Coletando despojos!";
+        } else {
+          send({ type: "loot_corpse", corpseId: cid, lootGold: true });
+          botStatus = "Coletando ouro (mochila cheia)!";
+        }
         updateBotStatusUi();
       }
       return;
     } else if (!combatTargetId || closestCorpse.dist < 110) {
-      botStatus = "Indo coletar despojos...";
+      botStatus = bagFull ? "Indo coletar ouro (mochila cheia)..." : "Indo coletar despojos...";
       updateBotStatusUi();
       setBotNavDestination(closestCorpse.corpse, closestCorpse.corpse.id);
       return;
