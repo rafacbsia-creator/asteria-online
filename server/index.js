@@ -537,7 +537,7 @@ function verifyLocalToken(token) {
   return localUser(account);
 }
 
-function authenticateLocalAccount(username, password, create = false) {
+async function authenticateLocalAccount(username, password, create = false) {
   const key = normalizeAccount(username);
   if (key.length < 3) throw unauthorized("A conta precisa ter pelo menos 3 caracteres.");
   if (String(password || "").length < 6) throw unauthorized("A senha precisa ter pelo menos 6 caracteres.");
@@ -556,7 +556,7 @@ function authenticateLocalAccount(username, password, create = false) {
     if (!String(account.passwordHash).startsWith("scrypt$")) account.passwordHash = passwordHash(password, account.salt);
     account.lastLoginAt = Date.now();
   }
-  database.upsertAccount(key, account);
+  await database.upsertAccount(key, account);
   const user = localUser(account);
   return { user, access_token: createLocalToken(account.username), token_type: "bearer", expires_in: 43200 };
 }
@@ -2659,7 +2659,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "POST" && pathname === "/api/account") {
       await ensureStoreReady({ force: true });
       const body = await readBody(req);
-      const authResult = authenticateLocalAccount(body.username || body.account, body.password, body.create === true);
+      const authResult = await authenticateLocalAccount(body.username || body.account, body.password, body.create === true);
       emitMetric("asteria.auth", 1, { mode: body.create === true ? "signup" : "signin", outcome: "success" });
       return sendJson(res, 200, authResult);
     }

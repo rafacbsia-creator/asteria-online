@@ -497,7 +497,251 @@ function createSqliteDatabase(dataDir) {
   };
 }
 
+function createSupabaseDatabase(supabaseUrl, serviceRoleKey) {
+  const baseUrl = String(supabaseUrl).replace(/\/$/, "");
+  const restBase = `${baseUrl}/rest/v1`;
+  const accountsCache = {};
+  const charactersCache = {};
+  let initialized = false;
+  let lastSyncAt = 0;
+  let pendingInit = null;
+
+  async function request(endpoint, options = {}) {
+    const response = await fetch(`${restBase}${endpoint}`, {
+      ...options,
+      headers: {
+        apikey: serviceRoleKey,
+        Authorization: `Bearer ${serviceRoleKey}`,
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      },
+    });
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      throw new Error(`Supabase REST ${response.status}: ${detail || response.statusText}`);
+    }
+    if (response.status === 204) return null;
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  async function pullAll() {
+    const started = performance.now();
+    try {
+      const [accountRows, characterRows] = await Promise.all([
+        request("/asteria_accounts?select=*"),
+        request("/asteria_characters?select=storage_key,payload"),
+      ]);
+
+      const nextAccounts = {};
+      for (const row of accountRows || []) {
+        nextAccounts[row.account_key] = {
+          username: row.username,
+          salt: row.salt,
+          passwordHash: row.password_hash,
+          createdAt: Number(row.created_at || 0),
+          lastLoginAt: Number(row.last_login_at || 0),
+        };
+      }
+
+      const nextCharacters = {};
+      for (const row of characterRows || []) {
+        try {
+          nextCharacters[row.storage_key] = typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload;
+        } catch (_) {}
+      }
+
+      for (const k of Object.keys(accountsCache)) delete accountsCache[k];
+      Object.assign(accountsCache, nextAccounts);
+
+      for (const k of Object.keys(charactersCache)) delete charactersCache[k];
+      Object.assign(charactersCache, nextCharacters);
+
+      lastSyncAt = Date.now();
+      emitDbMetric("asteria.db_sync.duration_ms", performance.now() - started, { provider: "supabase", outcome: "success" });
+    } catch (error) {
+      emitDbMetric("asteria.db_sync.duration_ms", performance.now() - started, { provider: "supabase", outcome: "error" });
+      throw error;
+    }
+  }
+
+  function ready() {
+    if (initialized) return Promise.resolve();
+    if (!pendingInit) {
+      pendingInit = (async () => {
+        await pullAll();
+        initialized = true;
+      })().finally(() => {
+        pendingInit = null;
+      });
+    }
+    return pendingInit;
+  }
+
+  async function syncInto(accountStore, characterStore, { force = false } = {}) {
+    await ready();
+    if (force || Date.now() - lastSyncAt > 2500) {
+      await pullAll();
+    }
+    if (accountStore) {
+      for (const [k, v] of Object.entries(accountsCache)) {
+        accountStore[k] = v;
+      }
+    }
+    if (characterStore) {
+      for (const k of Object.keys(characterStore)) {
+        if (!(k in charactersCache)) delete characterStore[k];
+      }
+      for (const [k, v] of Object.entries(charactersCache)) {
+        characterStore[k] = v;
+      }
+    }
+  }
+
+  function importLegacy() {
+    // Em nuvem (Supabase), não sobrescreve com arquivos locais de legado.
+  }
+
+  function loadAccounts() {
+    return { ...accountsCache };
+  }
+
+  function loadCharacters() {
+    return { ...charactersCache };
+  }
+
+  function upsertAccount(key, account) {
+    accountsCache[key] = account;
+    return trackBackground((async () => {
+      await ready();
+      await request("/asteria_accounts?on_conflict=account_key", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          account_key: key,
+          username: account.username || key,
+          salt: account.salt || "",
+          password_hash: account.passwordHash || "",
+          created_at: Number(account.createdAt || Date.now()),
+          last_login_at: Number(account.lastLoginAt || Date.now()),
+        }),
+      });
+    })());
+  }
+
+  function upsertCharacter(key, character) {
+    charactersCache[key] = character;
+    return trackBackground((async () => {
+      await ready();
+      await request("/asteria_characters?on_conflict=storage_key", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          storage_key: key,
+          user_id: character.userId || "",
+          account: character.account || "",
+          name: character.name || "Viajante",
+          class_name: character.className || "Guardião",
+          level: Number(character.level || 1),
+          gold: Number(character.gold || 0),
+          floor: Number(character.floor || 1),
+          payload: character,
+          updated_at: Number(character.updatedAt || Date.now()),
+        }),
+      });
+    })());
+  }
+
+  function deleteCharacter(key) {
+    delete charactersCache[key];
+    return trackBackground((async () => {
+      await ready();
+      await request(`/asteria_characters?storage_key=eq.${encodeURIComponent(key)}`, {
+        method: "DELETE",
+        headers: { Prefer: "return=minimal" },
+      });
+    })());
+  }
+
+  async function replaceAccounts(accounts = {}) {
+    await ready();
+    await request("/asteria_accounts?account_key=neq.", { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    for (const [key, account] of Object.entries(accounts)) {
+      await upsertAccount(key, account);
+    }
+  }
+
+  async function replaceCharacters(characters = {}) {
+    await ready();
+    await request("/asteria_characters?storage_key=neq.", { method: "DELETE", headers: { Prefer: "return=minimal" } });
+    for (const [key, character] of Object.entries(characters)) {
+      await upsertCharacter(key, character);
+    }
+  }
+
+  function checkpoint() {
+    return { ok: true, provider: "supabase" };
+  }
+
+  function close() {}
+
+  async function health() {
+    await ready();
+    const [accRows, charRows] = await Promise.all([
+      request("/asteria_accounts?select=account_key"),
+      request("/asteria_characters?select=level,gold,updated_at"),
+    ]);
+    let highestLevel = 0;
+    let combinedLevels = 0;
+    let totalGold = 0;
+    let updatedAt = 0;
+    for (const row of charRows || []) {
+      const lvl = Number(row.level || 0);
+      if (lvl > highestLevel) highestLevel = lvl;
+      combinedLevels += lvl;
+      totalGold += Number(row.gold || 0);
+      const ts = Number(row.updated_at || 0);
+      if (ts > updatedAt) updatedAt = ts;
+    }
+    return {
+      engine: "Supabase Postgres",
+      file: "supabase-rest",
+      integrity: "ok",
+      accounts: (accRows || []).length,
+      characters: (charRows || []).length,
+      highestLevel,
+      combinedLevels,
+      totalGold,
+      sizeBytes: 0,
+      updatedAt: updatedAt || Date.now(),
+    };
+  }
+
+  return {
+    isRemote: true,
+    file: "supabase-rest",
+    ready,
+    syncInto,
+    importLegacy,
+    loadAccounts,
+    loadCharacters,
+    replaceAccounts,
+    replaceCharacters,
+    upsertAccount,
+    upsertCharacter,
+    deleteCharacter,
+    checkpoint,
+    close,
+    health,
+  };
+}
+
 function createDatabase(dataDir, env = process.env) {
+  const supabaseUrl = env.SUPABASE_URL || "";
+  const supabaseSecretKey = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || "";
+  if (supabaseUrl && supabaseSecretKey) {
+    return createSupabaseDatabase(supabaseUrl, supabaseSecretKey);
+  }
   const connectionString = env.DATABASE_URL_POOLED || env.DATABASE_URL || env.POSTGRES_URL || "";
   if (connectionString) {
     return createNeonDatabase(connectionString);
