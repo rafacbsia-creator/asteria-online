@@ -66,6 +66,8 @@
   let preparedV1 = null;
   let preparedV2 = null;
   let preparedDemonLord = null;
+  let preparedDecor = null;
+  let preparedBuildings = null;
 
   function buildPreparedSheet(image, cols, rows, removeWhiteBackdrop = false, tintMode = null) {
     if (!image.complete || !image.naturalWidth) return null;
@@ -299,6 +301,20 @@
   if (monsterAtlasV2.complete && monsterAtlasV2.naturalWidth) {
     preparedV2 = buildPreparedSheet(monsterAtlasV2, 6, 4, true, null);
     preparedDemonLord = buildPreparedSheet(monsterAtlasV2, 6, 4, true, "demon_lord");
+  }
+
+  decorAtlas.addEventListener("load", () => {
+    preparedDecor = buildPreparedSheet(decorAtlas, 5, 2, false, null);
+  });
+  if (decorAtlas.complete && decorAtlas.naturalWidth) {
+    preparedDecor = buildPreparedSheet(decorAtlas, 5, 2, false, null);
+  }
+
+  buildingAtlas.addEventListener("load", () => {
+    preparedBuildings = buildPreparedSheet(buildingAtlas, 4, 1, false, null);
+  });
+  if (buildingAtlas.complete && buildingAtlas.naturalWidth) {
+    preparedBuildings = buildPreparedSheet(buildingAtlas, 4, 1, false, null);
   }
 
   function cardinalFromAngle(angle = 0) {
@@ -538,8 +554,23 @@
       ctx.arc(p.x, p.y - height * 0.26, width * 0.65, 0, Math.PI * 2);
       ctx.fill();
     }
-    if (isBuilding) atlasCell(buildingAtlas, 4, 1, buildingColumn, 0, p.x, p.y + height * 0.18, width, height);
-    else atlasCell(decorAtlas, 5, 2, cell[0], cell[1], p.x, p.y + height * 0.18, width, height);
+    if (isBuilding) {
+      drawGroundContactShadow(p.x, p.y + height * 0.14, width * 0.44, Math.max(12, height * 0.11), false);
+      if (!preparedBuildings && buildingAtlas.complete && buildingAtlas.naturalWidth) {
+        preparedBuildings = buildPreparedSheet(buildingAtlas, 4, 1, false, null);
+      }
+      if (!drawPreparedCell(preparedBuildings, buildingColumn, 0, p.x, p.y + height * 0.18, width, height)) {
+        atlasCell(buildingAtlas, 4, 1, buildingColumn, 0, p.x, p.y + height * 0.18, width, height);
+      }
+    } else {
+      drawGroundContactShadow(p.x, p.y + height * 0.13, width * 0.34, Math.max(7, height * 0.09), false);
+      if (!preparedDecor && decorAtlas.complete && decorAtlas.naturalWidth) {
+        preparedDecor = buildPreparedSheet(decorAtlas, 5, 2, false, null);
+      }
+      if (!drawPreparedCell(preparedDecor, cell[0], cell[1], p.x, p.y + height * 0.18, width, height)) {
+        atlasCell(decorAtlas, 5, 2, cell[0], cell[1], p.x, p.y + height * 0.18, width, height);
+      }
+    }
   };
 
   globalThis.ASTERIA_WORLD_SPRITES = {

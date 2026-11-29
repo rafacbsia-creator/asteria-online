@@ -227,29 +227,44 @@ function activeSettlementDecor() {
   return campDecor.map((item) => ({ ...item, x: city.x + (item.x - 1180), y: city.y + (item.y - 840), theme: city.theme }));
 }
 
-const groundPebbles = Array.from({ length: 260 }, (_, index) => {
-  const a = Math.sin(index * 321) * 10000;
-  const b = Math.sin(index * 654) * 10000;
+const groundPebbles = Array.from({ length: 360 }, (_, index) => {
+  const a = Math.sin(index * 321.7 + 1.3) * 10000;
+  const b = Math.sin(index * 654.3 + 2.7) * 10000;
   return {
-    x: 40 + (a - Math.floor(a)) * 3120,
-    y: 40 + (b - Math.floor(b)) * 2120,
-    r: 1 + (index % 3),
-    color: index % 4 === 0 ? "rgba(255,225,160,0.08)" : "rgba(0,0,0,0.10)",
+    x: 60 + (a - Math.floor(a)) * 4680,
+    y: 60 + (b - Math.floor(b)) * 3080,
+    r: 2 + (index % 3),
+    color: index % 4 === 0 ? "rgba(255,225,160,0.09)" : "rgba(0,0,0,0.08)",
   };
 });
 
-const decor = Array.from({ length: 128 }, (_, index) => {
-  const seed = Math.sin(index * 999) * 10000;
-  const rand = seed - Math.floor(seed);
-  const seed2 = Math.sin(index * 733) * 10000;
-  const rand2 = seed2 - Math.floor(seed2);
-  return {
-    x: 80 + rand * 3040,
-    y: 80 + rand2 * 2040,
-    type: index % 11 === 0 ? "crystal" : index % 5 === 0 ? "stone" : "tree",
-    size: 0.75 + ((index * 37) % 60) / 100,
-  };
-});
+// Distribuição orgânica em grade com jitter cobrindo todo o mapa 4800x3200
+const decor = (() => {
+  const items = [];
+  const cols = 16;
+  const rows = 12;
+  const cellW = 4560 / cols;
+  const cellH = 2960 / rows;
+  let idx = 0;
+  for (let gx = 0; gx < cols; gx += 1) {
+    for (let gy = 0; gy < rows; gy += 1) {
+      const s1 = Math.sin((idx + 1) * 999.13) * 10000;
+      const r1 = s1 - Math.floor(s1);
+      const s2 = Math.sin((idx + 1) * 733.71) * 10000;
+      const r2 = s2 - Math.floor(s2);
+      const s3 = Math.sin((idx + 1) * 419.37) * 10000;
+      const r3 = s3 - Math.floor(s3);
+      items.push({
+        x: Math.round(120 + gx * cellW + (0.15 + r1 * 0.7) * cellW),
+        y: Math.round(120 + gy * cellH + (0.15 + r2 * 0.7) * cellH),
+        type: idx % 13 === 0 ? "crystal" : idx % 5 === 0 ? "stone" : "tree",
+        size: 0.82 + r3 * 0.42,
+      });
+      idx += 1;
+    }
+  }
+  return items;
+})();
 
 function resize(force = false) {
   const ratio = window.devicePixelRatio || 1;
@@ -3145,13 +3160,18 @@ function toScreen(entity) {
 }
 
 function drawWorld() {
-  if (canvas.width < 2 || canvas.height < 2) resize(true);
+  const ratio = window.devicePixelRatio || 1;
   const rect = canvas.getBoundingClientRect();
-  const width = Math.max(1, rect.width || canvas.width || window.innerWidth);
-  const height = Math.max(1, rect.height || canvas.height || window.innerHeight);
+  const targetBufW = Math.floor(rect.width * ratio);
+  const targetBufH = Math.floor(rect.height * ratio);
+  if (canvas.width < 2 || canvas.height < 2 || (targetBufW >= 2 && (Math.abs(canvas.width - targetBufW) > 1 || Math.abs(canvas.height - targetBufH) > 1))) {
+    resize(true);
+  }
+  const width = Math.max(1, rect.width || canvas.width / ratio || window.innerWidth);
+  const height = Math.max(1, rect.height || canvas.height / ratio || window.innerHeight);
   const player = state.players?.find((item) => item.id === me?.id) || me || world.spawn || { x: 1200, y: 820 };
-  const worldWidth = Number(world.width || 2400);
-  const worldHeight = Number(world.height || 1600);
+  const worldWidth = Number(world.width || 4800);
+  const worldHeight = Number(world.height || 3200);
   const px = Number.isFinite(player.x) ? player.x : worldWidth / 2;
   const py = Number.isFinite(player.y) ? player.y : worldHeight / 2;
 
@@ -3176,17 +3196,21 @@ function drawWorld() {
 
   try {
     drawGroundDetails();
-    drawCobbleCamp();
-    drawRockBorders();
-    drawGrid(width, height);
-    drawLandmarks();
-    drawSafeArea();
     drawPaths();
+    drawCobbleCamp();
+    drawGrid(width, height);
+    drawSafeArea();
     drawMouseDestination();
-    decor.forEach(drawDecor);
-    drawCitadelWalls();
-    activeSettlementDecor().forEach(drawDecor);
     drawPortals();
+    drawRockBorders();
+    drawCitadelWalls();
+    const isNearRoadFn = typeof window.ASTERIA_IS_NEAR_ROAD === "function" ? window.ASTERIA_IS_NEAR_ROAD : null;
+    const sortedDecor = [
+      ...decor.filter((item) => !isNearRoadFn || !isNearRoadFn(item.x, item.y, 62)),
+      ...activeSettlementDecor(),
+    ].sort((a, b) => a.y - b.y);
+    sortedDecor.forEach(drawDecor);
+    drawLandmarks();
     state.effects?.forEach(drawEffectUnder);
     drawMagicWalls();
     (state.corpses || []).filter((corpse) => Number(corpse.floor || 1) === Number(me?.floor || 1)).forEach((corpse) => { try { drawCorpse(corpse); } catch (error) { console.warn("Corpse draw failed", error); } });
@@ -3194,6 +3218,7 @@ function drawWorld() {
     (state.monsters || []).filter((monster) => Number(monster.floor || 1) === Number(me?.floor || 1)).forEach((monster) => { try { drawMonster(monster); } catch (error) { console.warn("Monster draw failed", error); } });
     (state.players || []).filter((playerItem) => Number(playerItem.floor || 1) === Number(me?.floor || 1)).forEach((playerItem) => { try { drawPlayer(playerItem); } catch (error) { console.warn("Player draw failed", error); } });
     state.effects?.forEach(drawEffectOver);
+    if (typeof window.drawLandmarkLabels === "function") window.drawLandmarkLabels();
     drawRuneCrosshair();
     drawVignette(width, height);
     drawMinimap();
@@ -3429,53 +3454,67 @@ function drawGroundDetails() {
 }
 
 function drawCobbleCamp() {
-  const city = activeSettlement() || { x: 1180, y: 840, width: 780, height: 510 };
+  const city = activeSettlement() || { x: 1180, y: 840, width: 780, height: 510, theme: "lunar" };
   const town = { x: city.x - city.width / 2, y: city.y - city.height / 2, width: city.width, height: city.height };
   const origin = toScreen(town);
+  const rect = canvas.getBoundingClientRect();
+  const viewW = Math.max(1, rect.width || window.innerWidth);
+  const viewH = Math.max(1, rect.height || window.innerHeight);
+
+  if (origin.x + town.width < -20 || origin.y + town.height < -20 || origin.x > viewW + 20 || origin.y > viewH + 20) {
+    return;
+  }
+
+  const cityThemes = {
+    lunar: { mortar: "#3c4344", plaza: ["#7d7d74", "#72756e", "#87867d", "#767a73"], street: ["#6d675d", "#63615a", "#766e63", "#67635b"], block: ["#586164", "#4f585b", "#616a6c", "#545d60"], trim: "rgba(186,176,144,0.45)" },
+    forest: { mortar: "#3a4035", plaza: ["#787867", "#6e7060", "#82826f", "#717565"], street: ["#69614e", "#605a49", "#726855", "#645d4c"], block: ["#525c50", "#495348", "#5b6559", "#4e584d"], trim: "rgba(168,176,128,0.42)" },
+    ruins: { mortar: "#363532", plaza: ["#6e6b64", "#64625b", "#77736b", "#686660"], street: ["#5d5952", "#55524c", "#656058", "#595650"], block: ["#4c4b47", "#444340", "#54524e", "#484744"], trim: "rgba(170,162,145,0.38)" },
+    crypt: { mortar: "#2c2b3a", plaza: ["#5f5c73", "#565369", "#68647d", "#5a576e"], street: ["#514d63", "#49465b", "#59546c", "#4d495f"], block: ["#413f52", "#393748", "#48465a", "#3d3b4d"], trim: "rgba(155,148,198,0.4)" },
+    crystal: { mortar: "#1e3044", plaza: ["#3f5f7d", "#375570", "#486a8a", "#3b5975"], street: ["#34506a", "#2e4860", "#3b5874", "#314c65"], block: ["#284056", "#23384c", "#2e4860", "#263c51"], trim: "rgba(116,204,248,0.42)" },
+    magma: { mortar: "#351e1a", plaza: ["#694138", "#5f3931", "#73483e", "#643d34"], street: ["#5a352d", "#512f28", "#633b32", "#55322b"], block: ["#492b25", "#412520", "#513029", "#452822"], trim: "rgba(232,140,86,0.42)" },
+  };
+  const pal = cityThemes[city.theme] || cityThemes.lunar;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(origin.x, origin.y, town.width, town.height);
+  ctx.clip();
+
+  // Argamassa contínua por baixo dos paralelepípedos (elimina frestas pretas)
+  ctx.fillStyle = pal.mortar;
+  ctx.fillRect(origin.x, origin.y, town.width, town.height);
+
   const tile = 30;
   const cols = Math.ceil(town.width / tile);
   const rows = Math.ceil(town.height / tile);
+  const midX = cols / 2;
+  const midY = rows / 2;
+
   for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < cols; x += 1) {
       const px = origin.x + x * tile;
       const py = origin.y + y * tile;
-      if (px < -tile || py < -tile || px > window.innerWidth + tile || py > window.innerHeight + tile) continue;
-      const centralStreet = x >= 11 && x <= 14 || y >= 7 && y <= 10;
-      const plaza = x >= 9 && x <= 16 && y >= 5 && y <= 12;
+      if (px < -tile || py < -tile || px > viewW + tile || py > viewH + tile) continue;
+      const centralStreet = Math.abs(x - midX + 0.5) <= 2 || Math.abs(y - midY + 0.5) <= 2;
+      const plaza = Math.abs(x - midX + 0.5) <= 4 && Math.abs(y - midY + 0.5) <= 3.5;
       const shade = (x * 3 + y * 5) % 4;
-      const base = plaza
-        ? ["#77776f", "#6c706b", "#818078", "#70756f"]
-        : centralStreet
-          ? ["#68635a", "#5e5d57", "#716a60", "#625f58"]
-          : ["#535c60", "#485155", "#5d6567", "#50595b"];
+      const base = plaza ? pal.plaza : centralStreet ? pal.street : pal.block;
       ctx.fillStyle = base[shade];
-      roundRect(px, py, tile - 2, tile - 2, 3);
+      roundRect(px + 0.5, py + 0.5, tile - 1.5, tile - 1.5, 3);
       ctx.fill();
-      ctx.strokeStyle = plaza ? "rgba(225,210,165,.12)" : "rgba(0,0,0,0.2)";
+      ctx.strokeStyle = plaza ? "rgba(235,222,185,0.12)" : "rgba(0,0,0,0.12)";
       ctx.lineWidth = 1;
       ctx.stroke();
     }
   }
+  ctx.restore();
 
+  // Borda limpa de pedra clara (sem a faixa preta grossa de 8px)
   ctx.save();
-  ctx.strokeStyle = "rgba(25,29,29,.9)";
-  ctx.lineWidth = 8;
-  ctx.strokeRect(origin.x - 4, origin.y - 4, town.width + 8, town.height + 8);
-  ctx.strokeStyle = "rgba(173,166,139,.45)";
+  ctx.strokeStyle = pal.trim;
   ctx.lineWidth = 2;
   ctx.strokeRect(origin.x, origin.y, town.width, town.height);
   ctx.restore();
-
-  const labels = [];
-  ctx.font = "900 10px Verdana, sans-serif";
-  ctx.textAlign = "center";
-  for (const label of labels) {
-    const p = toScreen(label);
-    ctx.fillStyle = "rgba(12,15,15,.7)";
-    ctx.fillText(label.text, p.x + 1, p.y + 1);
-    ctx.fillStyle = "rgba(242,220,160,.78)";
-    ctx.fillText(label.text, p.x, p.y);
-  }
 }
 
 function drawCitadelWalls() {
