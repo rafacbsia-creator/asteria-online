@@ -7,7 +7,7 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css?v=2" />
     <link rel="stylesheet" href="/ui-system.css?v=2" />
-    <link rel="stylesheet" href="/layout-calibration.css?v=15" />
+    <link rel="stylesheet" href="/layout-calibration.css?v=16" />
   </head>
   <body>
     <main id="game-shell">
@@ -169,6 +169,7 @@
         <button type="button" data-command="shop" title="Abrir loja do NPC próximo"><span>⚖️</span><small>Loja</small></button>
         <button type="button" data-command="depot" title="Abrir Baú da Cidade (V)"><span>📦</span><small>Baú</small></button>
         <button type="button" data-command="forge" title="Abrir Forja da Cidade (G)"><span>🔨</span><small>Forja</small></button>
+        <button type="button" data-command="market" title="Market Online entre Jogadores (M)"><span>🏪</span><small>Market</small></button>
         <button type="button" data-command="temple" title="Altar de Bênçãos do Templo (T)"><span>🙏</span><small>Templo</small></button>
         <button type="button" data-command="leaderboard" title="Ranking Global Online (L)"><span>🏆</span><small>Rank</small></button>
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
@@ -391,6 +392,24 @@
         <div id="forge-list" class="forge-list"></div>
       </section>
 
+      <section id="market-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Economia Online</p>
+            <h2>Market de Jogadores</h2>
+          </div>
+          <button id="refresh-market-button" class="ghost-button" type="button">Atualizar</button>
+        </div>
+        <div class="shop-wallet"><span>Seu ouro</span><strong id="market-gold">0</strong></div>
+        <div id="market-tabs" class="shop-tabs">
+          <button type="button" class="active" data-market-tab="browse">Explorar</button>
+          <button type="button" data-market-tab="sell">Anunciar Item</button>
+        </div>
+        <input id="market-search-input" class="market-search" type="search" placeholder="Buscar item, tipo ou vendedor..." maxlength="40" />
+        <div id="market-status" class="temple-summary">Compre e venda itens com outros jogadores dentro da cidade (taxa de 5% na venda).</div>
+        <div id="market-list" class="forge-list"></div>
+      </section>
+
       <section id="leaderboard-panel" class="card hidden">
         <div class="panel-header">
           <div>
@@ -439,7 +458,7 @@
       </section>
     </main>
     <script src="/world-regions.js?v=4"></script>
-    <script src="/game.js?v=17"></script>
+    <script src="/game.js?v=18"></script>
     <script src="/item-sprite-system.js?v=2"></script>
     <script src="/sprite-system.js?v=17"></script>
     <script src="/world-sprite-system.js?v=7"></script>

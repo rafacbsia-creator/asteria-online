@@ -320,6 +320,16 @@ function createSqliteDatabase(dataDir) {
     CREATE INDEX IF NOT EXISTS idx_characters_account ON characters(account);
     CREATE INDEX IF NOT EXISTS idx_characters_user ON characters(user_id);
     CREATE INDEX IF NOT EXISTS idx_characters_level ON characters(level DESC);
+    CREATE TABLE IF NOT EXISTS market_listings (
+      id TEXT PRIMARY KEY,
+      seller_user_id TEXT NOT NULL,
+      seller_key TEXT NOT NULL,
+      seller_name TEXT NOT NULL,
+      item TEXT NOT NULL,
+      price INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_market_created ON market_listings(created_at DESC);
   `);
 
   const accountInsert = db.prepare(`
@@ -478,6 +488,50 @@ function createSqliteDatabase(dataDir) {
     };
   }
 
+  function loadMarket() {
+    const out = {};
+    const rows = db.prepare("SELECT * FROM market_listings ORDER BY created_at DESC").all();
+    for (const row of rows) {
+      try {
+        out[row.id] = {
+          id: row.id,
+          sellerUserId: row.seller_user_id,
+          sellerKey: row.seller_key,
+          sellerName: row.seller_name,
+          item: JSON.parse(row.item),
+          price: Number(row.price || 1),
+          createdAt: Number(row.created_at || 0),
+        };
+      } catch (_) {}
+    }
+    return out;
+  }
+
+  function upsertMarketListing(listing) {
+    db.prepare(`
+      INSERT INTO market_listings(id, seller_user_id, seller_key, seller_name, item, price, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        item = excluded.item,
+        price = excluded.price,
+        created_at = excluded.created_at
+    `).run(
+      listing.id,
+      listing.sellerUserId || "",
+      listing.sellerKey || "",
+      listing.sellerName || "Viajante",
+      JSON.stringify(listing.item),
+      Number(listing.price || 1),
+      Number(listing.createdAt || Date.now()),
+    );
+    return Promise.resolve({ ok: true });
+  }
+
+  function deleteMarketListing(id) {
+    const res = db.prepare("DELETE FROM market_listings WHERE id = ?").run(id);
+    return Promise.resolve({ ok: true, deleted: Number(res.changes || 0) > 0 });
+  }
+
   return {
     isRemote: false,
     file,
@@ -486,11 +540,14 @@ function createSqliteDatabase(dataDir) {
     importLegacy,
     loadAccounts,
     loadCharacters,
+    loadMarket,
     replaceAccounts,
     replaceCharacters,
     upsertAccount,
     upsertCharacter,
     deleteCharacter,
+    upsertMarketListing,
+    deleteMarketListing,
     checkpoint,
     close,
     health,
@@ -740,6 +797,7 @@ function createSupabaseBridgeDatabase(supabaseUrl, bridgeToken) {
   const endpointUrl = `${String(supabaseUrl).replace(/\/$/, "")}/functions/v1/asteria-db`;
   const accountsCache = {};
   const charactersCache = {};
+  const marketCache = {};
   let initialized = false;
   let lastSyncAt = 0;
   let pendingInit = null;
@@ -788,6 +846,23 @@ function createSupabaseBridgeDatabase(supabaseUrl, bridgeToken) {
       for (const k of Object.keys(charactersCache)) delete charactersCache[k];
       Object.assign(charactersCache, nextCharacters);
 
+      const nextMarket = {};
+      for (const row of data.market || []) {
+        try {
+          nextMarket[row.id] = {
+            id: row.id,
+            sellerUserId: row.seller_user_id,
+            sellerKey: row.seller_key,
+            sellerName: row.seller_name,
+            item: typeof row.item === "string" ? JSON.parse(row.item) : row.item,
+            price: Number(row.price || 1),
+            createdAt: Number(row.created_at || 0),
+          };
+        } catch (_) {}
+      }
+      for (const k of Object.keys(marketCache)) delete marketCache[k];
+      Object.assign(marketCache, nextMarket);
+
       lastSyncAt = Date.now();
       emitDbMetric("asteria.db_sync.duration_ms", performance.now() - started, { provider: "supabase-bridge", outcome: "success" });
     } catch (error) {
@@ -809,7 +884,7 @@ function createSupabaseBridgeDatabase(supabaseUrl, bridgeToken) {
     return pendingInit;
   }
 
-  async function syncInto(accountStore, characterStore, { force = false } = {}) {
+  async function syncInto(accountStore, characterStore, { force = false } = {}, marketStore = null) {
     await ready();
     if (force || Date.now() - lastSyncAt > 2500) {
       await pullAll();
@@ -827,6 +902,14 @@ function createSupabaseBridgeDatabase(supabaseUrl, bridgeToken) {
         characterStore[k] = v;
       }
     }
+    if (marketStore) {
+      for (const k of Object.keys(marketStore)) {
+        if (!(k in marketCache)) delete marketStore[k];
+      }
+      for (const [k, v] of Object.entries(marketCache)) {
+        marketStore[k] = v;
+      }
+    }
   }
 
   function importLegacy() {}
@@ -837,6 +920,10 @@ function createSupabaseBridgeDatabase(supabaseUrl, bridgeToken) {
 
   function loadCharacters() {
     return { ...charactersCache };
+  }
+
+  function loadMarket() {
+    return { ...marketCache };
   }
 
   function upsertAccount(key, account) {
@@ -936,6 +1023,31 @@ function createSupabaseBridgeDatabase(supabaseUrl, bridgeToken) {
     };
   }
 
+  async function upsertMarketListing(listing) {
+    marketCache[listing.id] = listing;
+    await ready();
+    await callBridge({
+      action: "upsertMarketListing",
+      row: {
+        id: listing.id,
+        seller_user_id: listing.sellerUserId || "",
+        seller_key: listing.sellerKey || "",
+        seller_name: listing.sellerName || "Viajante",
+        item: listing.item,
+        price: Number(listing.price || 1),
+        created_at: Number(listing.createdAt || Date.now()),
+      },
+    });
+    return { ok: true };
+  }
+
+  async function deleteMarketListing(id) {
+    delete marketCache[id];
+    await ready();
+    const res = await callBridge({ action: "deleteMarketListing", id });
+    return { ok: true, deleted: Boolean(res?.deleted) };
+  }
+
   return {
     isRemote: true,
     file: "supabase-edge-bridge",
@@ -944,11 +1056,14 @@ function createSupabaseBridgeDatabase(supabaseUrl, bridgeToken) {
     importLegacy,
     loadAccounts,
     loadCharacters,
+    loadMarket,
     replaceAccounts,
     replaceCharacters,
     upsertAccount,
     upsertCharacter,
     deleteCharacter,
+    upsertMarketListing,
+    deleteMarketListing,
     checkpoint,
     close,
     health,

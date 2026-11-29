@@ -37,6 +37,12 @@ const {
   applyRefinedStats,
   consumeMaterials,
 } = require("./forge");
+const {
+  MAX_LISTINGS_PER_PLAYER,
+  calculateSellerPayout,
+  createMarketListing,
+  listActiveListings,
+} = require("./market");
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -227,11 +233,12 @@ if (!database.isRemote) {
 }
 const characterStore = database.loadCharacters();
 const accountStore = database.loadAccounts();
+const marketStore = typeof database.loadMarket === "function" ? database.loadMarket() : {};
 
 async function ensureStoreReady(options = {}) {
   await database.ready();
   if (database.isRemote) {
-    await database.syncInto(accountStore, characterStore, options);
+    await database.syncInto(accountStore, characterStore, options, marketStore);
   }
 }
 
@@ -3071,6 +3078,130 @@ const server = http.createServer(async (req, res) => {
           .slice(0, 25)
           .map((entry, idx) => ({ rank: idx + 1, ...entry }));
         return sendJson(res, 200, { ok: true, leaderboard });
+      }
+      if (req.method === "GET" && pathname === "/api/market") {
+        await ensureStoreReady({ force: true });
+        const query = url.searchParams.get("q") || "";
+        const onlyMine = url.searchParams.get("mine") === "1";
+        const listings = listActiveListings(marketStore, {
+          query,
+          onlyUserId: onlyMine ? user.id : "",
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          listings,
+          maxListings: MAX_LISTINGS_PER_PLAYER,
+          feeRate: 0.05,
+        });
+      }
+      if (req.method === "POST" && pathname === "/api/market/list") {
+        await ensureStoreReady({ force: true });
+        const body = await readBody(req);
+        const player = ownedPlayer(body.id, user.id);
+        if (!player) return sendJson(res, 404, { error: "Personagem não está conectado." });
+        if (!isInSafeArea(player)) return sendJson(res, 400, { error: "Anuncie itens apenas dentro da área segura da cidade." });
+        const currentMine = listActiveListings(marketStore, { onlyUserId: user.id });
+        if (currentMine.length >= MAX_LISTINGS_PER_PLAYER) {
+          return sendJson(res, 400, { error: `Limite de ${MAX_LISTINGS_PER_PLAYER} anúncios ativos atingido.` });
+        }
+        const idx = (player.inventory || []).findIndex((entry) => entry && entry.uid === String(body.itemUid || ""));
+        if (idx < 0) return sendJson(res, 404, { error: "Item não encontrado na mochila." });
+        const item = player.inventory[idx];
+        const created = createMarketListing({
+          sellerUserId: user.id,
+          sellerKey: player.storageKey || characterKey(player.userId, player.name, player.className),
+          sellerName: player.name,
+          item,
+          price: body.price,
+        });
+        if (!created.ok) return sendJson(res, 400, { error: created.error });
+        player.inventory.splice(idx, 1);
+        marketStore[created.listing.id] = created.listing;
+        if (typeof database.upsertMarketListing === "function") {
+          await database.upsertMarketListing(created.listing);
+        }
+        addHistory(player, "market-list", `Anunciou ${item.name} no Market por ${created.listing.price} ouro.`);
+        addChat("Market", `🏪 ${player.name} anunciou ${item.icon || "📦"} ${item.name}${item.refineLevel ? ` +${item.refineLevel}` : ""} por ${created.listing.price}g.`, { channel: "global" });
+        persistPlayer(player);
+        return sendJson(res, 200, { ok: true, listing: created.listing, player: publicPlayer(player) });
+      }
+      if (req.method === "POST" && pathname === "/api/market/buy") {
+        await ensureStoreReady({ force: true });
+        const body = await readBody(req);
+        const player = ownedPlayer(body.id, user.id);
+        if (!player) return sendJson(res, 404, { error: "Personagem não está conectado." });
+        if (!isInSafeArea(player)) return sendJson(res, 400, { error: "Compre no Market apenas dentro da área segura da cidade." });
+        const listingId = String(body.listingId || "");
+        const listing = marketStore[listingId];
+        if (!listing) return sendJson(res, 404, { error: "Este anúncio já foi vendido ou cancelado." });
+        if (listing.sellerUserId === user.id) return sendJson(res, 400, { error: "Você não pode comprar o próprio anúncio. Use Cancelar." });
+        if (Number(player.gold || 0) < Number(listing.price || 0)) return sendJson(res, 400, { error: "Ouro insuficiente." });
+        if ((player.inventory || []).length >= 24) return sendJson(res, 400, { error: "Mochila cheia (24/24). Libere espaço antes de comprar." });
+        if (typeof database.deleteMarketListing === "function") {
+          const del = await database.deleteMarketListing(listingId);
+          if (!del?.deleted) {
+            delete marketStore[listingId];
+            return sendJson(res, 409, { error: "Outro jogador acabou de comprar este item." });
+          }
+        }
+        delete marketStore[listingId];
+        player.gold -= Number(listing.price || 0);
+        const boughtItem = { ...listing.item, uid: crypto.randomUUID() };
+        player.inventory.push(boughtItem);
+        const payout = calculateSellerPayout(listing.price);
+        let creditedOnline = false;
+        for (const online of players.values()) {
+          const onlineKey = online.storageKey || characterKey(online.userId, online.name, online.className);
+          if (onlineKey === listing.sellerKey) {
+            online.gold = Number(online.gold || 0) + payout;
+            addHistory(online, "market-sold", `Vendeu ${listing.item.name} para ${player.name} por ${listing.price}g (recebeu ${payout}g após 5% de taxa).`);
+            persistPlayer(online);
+            creditedOnline = true;
+            break;
+          }
+        }
+        if (!creditedOnline && listing.sellerKey && characterStore[listing.sellerKey]) {
+          const savedSeller = characterStore[listing.sellerKey];
+          savedSeller.gold = Number(savedSeller.gold || 0) + payout;
+          savedSeller.history = Array.isArray(savedSeller.history) ? savedSeller.history : [];
+          savedSeller.history.unshift({
+            id: crypto.randomUUID(),
+            at: Date.now(),
+            type: "market-sold",
+            text: `Vendeu ${listing.item.name} no Market para ${player.name} (+${payout}g líquidos).`,
+          });
+          savedSeller.history = savedSeller.history.slice(0, 80);
+          savedSeller.updatedAt = Date.now();
+          database.upsertCharacter(listing.sellerKey, savedSeller);
+        }
+        addHistory(player, "market-buy", `Comprou ${boughtItem.name} de ${listing.sellerName} por ${listing.price} ouro.`);
+        addChat("Market", `💰 ${player.name} comprou ${boughtItem.icon || "📦"} ${boughtItem.name} de ${listing.sellerName} por ${listing.price}g.`, { channel: "global" });
+        persistPlayer(player);
+        return sendJson(res, 200, { ok: true, player: publicPlayer(player) });
+      }
+      if (req.method === "POST" && pathname === "/api/market/cancel") {
+        await ensureStoreReady({ force: true });
+        const body = await readBody(req);
+        const player = ownedPlayer(body.id, user.id);
+        if (!player) return sendJson(res, 404, { error: "Personagem não está conectado." });
+        if (!isInSafeArea(player)) return sendJson(res, 400, { error: "Cancele anúncios dentro da área segura da cidade." });
+        const listingId = String(body.listingId || "");
+        const listing = marketStore[listingId];
+        if (!listing) return sendJson(res, 404, { error: "Anúncio não encontrado." });
+        if (listing.sellerUserId !== user.id) return sendJson(res, 403, { error: "Este anúncio pertence a outro jogador." });
+        if ((player.inventory || []).length >= 24) return sendJson(res, 400, { error: "Mochila cheia (24/24). Libere espaço para recolher o item." });
+        if (typeof database.deleteMarketListing === "function") {
+          const del = await database.deleteMarketListing(listingId);
+          if (!del?.deleted) {
+            delete marketStore[listingId];
+            return sendJson(res, 409, { error: "Anúncio já não está mais disponível." });
+          }
+        }
+        delete marketStore[listingId];
+        player.inventory.push({ ...listing.item, uid: crypto.randomUUID() });
+        addHistory(player, "market-cancel", `Cancelou o anúncio de ${listing.item.name} no Market.`);
+        persistPlayer(player);
+        return sendJson(res, 200, { ok: true, player: publicPlayer(player) });
       }
       if (req.method === "GET" && pathname === "/api/characters") {
         await ensureStoreReady({ force: true });

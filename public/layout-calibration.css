@@ -2548,3 +2548,44 @@ html body #settings-panel.panel:not(.hidden) {
   opacity: 0.45 !important;
   cursor: not-allowed !important;
 }
+
+#market-panel {
+  position: fixed !important;
+  left: 16px !important;
+  top: 42px !important;
+  width: min(360px, calc(100vw - 240px)) !important;
+  max-height: calc(100vh - 242px) !important;
+  overflow-y: auto !important;
+  z-index: 9 !important;
+  padding: 10px 12px !important;
+}
+
+.market-search {
+  width: 100% !important;
+  height: 26px !important;
+  margin: 4px 0 6px !important;
+  padding: 2px 8px !important;
+  font-size: 10.5px !important;
+  color: #f3ecd8 !important;
+  background: rgba(15, 18, 19, 0.94) !important;
+  border: 1px solid #484d4a !important;
+  border-radius: 2px !important;
+}
+
+.market-sell-controls {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  margin-top: 3px !important;
+}
+
+.market-price-input {
+  width: 92px !important;
+  height: 25px !important;
+  padding: 2px 6px !important;
+  font-size: 10.5px !important;
+  color: #ffe394 !important;
+  background: rgba(14, 17, 18, 0.95) !important;
+  border: 1px solid #635129 !important;
+  border-radius: 2px !important;
+}

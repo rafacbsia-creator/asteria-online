@@ -83,6 +83,13 @@ const forgeGold = document.querySelector("#forge-gold");
 const forgeMaterials = document.querySelector("#forge-materials");
 const forgeStatusEl = document.querySelector("#forge-status");
 const forgeList = document.querySelector("#forge-list");
+const marketPanel = document.querySelector("#market-panel");
+const marketGold = document.querySelector("#market-gold");
+const marketTabs = document.querySelector("#market-tabs");
+const marketSearchInput = document.querySelector("#market-search-input");
+const marketStatusEl = document.querySelector("#market-status");
+const marketList = document.querySelector("#market-list");
+const refreshMarketButton = document.querySelector("#refresh-market-button");
 const leaderboardPanel = document.querySelector("#leaderboard-panel");
 const leaderboardList = document.querySelector("#leaderboard-list");
 const refreshLeaderboardButton = document.querySelector("#refresh-leaderboard-button");
@@ -132,6 +139,9 @@ let activeShopTab = "buy";
 let templeOpen = false;
 let depotOpen = false;
 let forgeOpen = false;
+let marketOpen = false;
+let activeMarketTab = "browse";
+let marketListingsCache = [];
 let leaderboardOpen = false;
 let activeTempleNpcId = "";
 let activeRuneAim = null;
@@ -204,6 +214,7 @@ function closeFloatingGamePanels() {
   activeTempleNpcId = "";
   depotOpen = false;
   forgeOpen = false;
+  marketOpen = false;
   leaderboardOpen = false;
   activeRuneAim = null;
   pendingRuneCast = null;
@@ -218,6 +229,7 @@ function closeFloatingGamePanels() {
   templePanel?.classList.add("hidden");
   depotPanel?.classList.add("hidden");
   forgePanel?.classList.add("hidden");
+  marketPanel?.classList.add("hidden");
   leaderboardPanel?.classList.add("hidden");
   skillsPanel.classList.add("hidden");
   deathPanel.classList.add("hidden");
@@ -748,6 +760,7 @@ function syncCommandDock() {
   commandDock.querySelector('[data-command="temple"]')?.classList.toggle("active", templeOpen);
   commandDock.querySelector('[data-command="depot"]')?.classList.toggle("active", depotOpen);
   commandDock.querySelector('[data-command="forge"]')?.classList.toggle("active", forgeOpen);
+  commandDock.querySelector('[data-command="market"]')?.classList.toggle("active", marketOpen);
   commandDock.querySelector('[data-command="leaderboard"]')?.classList.toggle("active", leaderboardOpen);
   commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
   commandDock.querySelector('[data-command="battle"]')?.classList.toggle("active", settings.showBattleList);
@@ -887,6 +900,41 @@ function toggleForgePanel() {
   syncCommandDock();
 }
 
+async function loadMarket() {
+  if (!marketList) return;
+  if (activeMarketTab === "browse") {
+    marketList.innerHTML = `<div class="shop-empty">Carregando anúncios do Market...</div>`;
+  }
+  try {
+    const q = encodeURIComponent(marketSearchInput?.value?.trim() || "");
+    const response = await fetch(`/api/market${q ? `?q=${q}` : ""}`, { credentials: "same-origin" });
+    const data = await response.json();
+    if (!response.ok || !data?.ok) {
+      if (activeMarketTab === "browse") {
+        marketList.innerHTML = `<div class="shop-empty">Não foi possível carregar o Market agora.</div>`;
+      }
+      return;
+    }
+    marketListingsCache = Array.isArray(data.listings) ? data.listings : [];
+    renderMarket();
+  } catch {
+    if (activeMarketTab === "browse") {
+      marketList.innerHTML = `<div class="shop-empty">Falha de conexão ao buscar anúncios.</div>`;
+    }
+  }
+}
+
+function toggleMarketPanel() {
+  if (!marketPanel) return;
+  marketOpen = !marketOpen;
+  marketPanel.classList.toggle("hidden", !marketOpen);
+  if (marketOpen) {
+    renderMarket();
+    loadMarket();
+  }
+  syncCommandDock();
+}
+
 async function loadLeaderboard() {
   if (!leaderboardList) return;
   leaderboardList.innerHTML = `<div class="shop-empty">Carregando ranking online...</div>`;
@@ -989,6 +1037,7 @@ function closeTopGamePanel() {
   if (templePanel && !templePanel.classList.contains("hidden")) { templeOpen = false; activeTempleNpcId = ""; templePanel.classList.add("hidden"); syncCommandDock(); return; }
   if (depotPanel && !depotPanel.classList.contains("hidden")) { depotOpen = false; depotPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (forgePanel && !forgePanel.classList.contains("hidden")) { forgeOpen = false; forgePanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (marketPanel && !marketPanel.classList.contains("hidden")) { marketOpen = false; marketPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (leaderboardPanel && !leaderboardPanel.classList.contains("hidden")) { leaderboardOpen = false; leaderboardPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
@@ -1007,6 +1056,7 @@ commandDock.addEventListener("click", (event) => {
   if (command === "shop") toggleShopPanel();
   if (command === "depot") toggleDepotPanel();
   if (command === "forge") toggleForgePanel();
+  if (command === "market") toggleMarketPanel();
   if (command === "temple") toggleTemplePanel();
   if (command === "leaderboard") toggleLeaderboardPanel();
   if (command === "skills") toggleSkillsPanel();
@@ -1458,6 +1508,15 @@ window.addEventListener("keydown", (event) => {
     return;
   }
 
+  const focusedTag = document.activeElement?.tagName?.toLowerCase();
+  if (focusedTag === "input" || focusedTag === "textarea" || focusedTag === "select") {
+    if (event.key === "Escape") {
+      document.activeElement.blur();
+      canvas.focus();
+    }
+    return;
+  }
+
   if (event.key === "Enter") {
     event.preventDefault();
     if (!settings.showChat) {
@@ -1495,6 +1554,10 @@ window.addEventListener("keydown", (event) => {
   }
   if (key === "g") {
     toggleForgePanel();
+    return;
+  }
+  if (key === "m") {
+    toggleMarketPanel();
     return;
   }
   if (key === "l") {
@@ -1911,6 +1974,104 @@ forgeList?.addEventListener("click", (event) => {
   if (!button || button.disabled || !me) return;
   lastInventorySignature = "";
   send({ type: "forgeUpgrade", targetUid: button.dataset.forgeUid });
+});
+
+marketTabs?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-market-tab]");
+  if (!button) return;
+  activeMarketTab = button.dataset.marketTab || "browse";
+  marketTabs.querySelectorAll("[data-market-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
+  renderMarket();
+  if (activeMarketTab === "browse") loadMarket();
+});
+
+marketSearchInput?.addEventListener("input", () => {
+  if (activeMarketTab === "browse") renderMarket();
+});
+
+refreshMarketButton?.addEventListener("click", () => {
+  loadMarket();
+});
+
+marketList?.addEventListener("click", async (event) => {
+  if (!me) return;
+  const buyBtn = event.target.closest("button[data-market-buy]");
+  if (buyBtn && !buyBtn.disabled) {
+    buyBtn.disabled = true;
+    try {
+      const res = await fetch("/api/market/buy", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: me.id, listingId: buyBtn.dataset.marketBuy }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        addChat("Market", data?.error || "Não foi possível comprar este item.");
+      } else {
+        if (data.player) { me = data.player; lastInventorySignature = ""; renderInventory(); renderHud(); }
+        addChat("Market", "Compra concluída com sucesso!");
+      }
+    } catch {
+      addChat("Market", "Falha de conexão ao comprar no Market.");
+    }
+    loadMarket();
+    return;
+  }
+  const cancelBtn = event.target.closest("button[data-market-cancel]");
+  if (cancelBtn && !cancelBtn.disabled) {
+    cancelBtn.disabled = true;
+    try {
+      const res = await fetch("/api/market/cancel", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: me.id, listingId: cancelBtn.dataset.marketCancel }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        addChat("Market", data?.error || "Não foi possível cancelar este anúncio.");
+      } else {
+        if (data.player) { me = data.player; lastInventorySignature = ""; renderInventory(); renderHud(); }
+        addChat("Market", "Anúncio cancelado e item devolvido à mochila.");
+      }
+    } catch {
+      addChat("Market", "Falha de conexão ao cancelar anúncio.");
+    }
+    loadMarket();
+    return;
+  }
+  const listBtn = event.target.closest("button[data-market-list]");
+  if (listBtn && !listBtn.disabled) {
+    const row = listBtn.closest(".forge-row");
+    const priceInput = row?.querySelector(".market-price-input");
+    const price = Math.floor(Number(priceInput?.value || 0));
+    if (!Number.isFinite(price) || price < 1) {
+      addChat("Market", "Informe um preço válido em ouro (mínimo 1g).");
+      return;
+    }
+    listBtn.disabled = true;
+    try {
+      const res = await fetch("/api/market/list", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: me.id, itemUid: listBtn.dataset.marketList, price }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        addChat("Market", data?.error || "Não foi possível anunciar este item.");
+      } else {
+        if (data.player) { me = data.player; lastInventorySignature = ""; renderInventory(); renderHud(); }
+        addChat("Market", `Item anunciado no Market por ${price}g!`);
+        activeMarketTab = "browse";
+        marketTabs?.querySelectorAll("[data-market-tab]").forEach((tab) => tab.classList.toggle("active", tab.dataset.marketTab === "browse"));
+      }
+    } catch {
+      addChat("Market", "Falha de conexão ao anunciar no Market.");
+    }
+    loadMarket();
+  }
 });
 
 refreshLeaderboardButton?.addEventListener("click", () => {
@@ -3345,6 +3506,81 @@ function renderForge() {
         <div class="forge-row-meta"><span>${escapeHtml(item.bonus || "")}</span><span>Chance: <strong>${chancePct}%</strong></span></div>
         <div class="forge-row-meta"><span>Custo: ${recipe.gold}g + ${escapeHtml(recipe.materialLabel)}</span></div>
         <button type="button" class="forge-btn" data-forge-uid="${escapeHtml(item.uid)}" ${canForge ? "" : "disabled"}>🔨 Forjar para +${recipe.nextLevel}</button>
+      </article>
+    `;
+  }).join("");
+}
+
+function renderMarket() {
+  if (!me || !marketPanel || marketPanel.classList.contains("hidden")) return;
+  if (marketGold) marketGold.textContent = Number(me.gold || 0);
+  if (marketSearchInput) {
+    marketSearchInput.classList.toggle("hidden", activeMarketTab !== "browse");
+  }
+  if (marketStatusEl) {
+    marketStatusEl.textContent = me.inSafeArea
+      ? "Você está em área segura da cidade. Anúncios são salvos no Supabase (taxa de 5% ao vender)."
+      : "⚠️ Entre na área segura de uma cidade para comprar ou anunciar itens no Market.";
+  }
+  if (!marketList) return;
+  if (activeMarketTab === "sell") {
+    const items = Array.isArray(me.inventory) ? me.inventory : [];
+    if (!items.length) {
+      marketList.innerHTML = `<div class="shop-empty">Sua mochila está vazia.</div>`;
+      return;
+    }
+    marketList.innerHTML = items.map((item) => {
+      const icon = globalThis.ASTERIA_ITEMS?.markup(item, "equipment-atlas-icon") || escapeHtml(item.icon || "📦");
+      const tier = Number(item.refineLevel || 0) > 0 ? `<span class="forge-tier-badge">+${Number(item.refineLevel)}</span>` : "";
+      const qty = Number(item.qty || 1) > 1 ? ` x${Number(item.qty)}` : "";
+      const suggested = Math.max(10, Number(item.sellValue || 10) * 2 * Math.max(1, Number(item.qty || 1)));
+      return `
+        <article class="forge-row">
+          <div class="forge-row-top">
+            <div class="forge-row-title">${icon}<span>${escapeHtml(item.name)}${qty}</span>${tier}</div>
+            <small>${escapeHtml(item.rarity || "")}</small>
+          </div>
+          ${item.bonus ? `<div class="forge-row-meta"><span>${escapeHtml(item.bonus)}</span></div>` : ""}
+          <div class="market-sell-controls">
+            <input type="number" class="market-price-input" min="1" max="1000000" value="${suggested}" />
+            <button type="button" class="forge-btn" data-market-list="${escapeHtml(item.uid)}" ${me.inSafeArea ? "" : "disabled"}>🏪 Anunciar</button>
+          </div>
+        </article>
+      `;
+    }).join("");
+    return;
+  }
+
+  const q = (marketSearchInput?.value || "").trim().toLowerCase();
+  const filtered = (marketListingsCache || []).filter((entry) => {
+    if (!q) return true;
+    const name = String(entry.item?.name || "").toLowerCase();
+    const seller = String(entry.sellerName || "").toLowerCase();
+    const kind = String(entry.item?.kind || "").toLowerCase();
+    return name.includes(q) || seller.includes(q) || kind.includes(q);
+  });
+  if (!filtered.length) {
+    marketList.innerHTML = `<div class="shop-empty">Nenhum anúncio encontrado no Market. Seja o primeiro a anunciar!</div>`;
+    return;
+  }
+  marketList.innerHTML = filtered.map((entry) => {
+    const item = entry.item || {};
+    const icon = globalThis.ASTERIA_ITEMS?.markup(item, "equipment-atlas-icon") || escapeHtml(item.icon || "📦");
+    const tier = Number(item.refineLevel || 0) > 0 ? `<span class="forge-tier-badge">+${Number(item.refineLevel)}</span>` : "";
+    const qty = Number(item.qty || 1) > 1 ? ` x${Number(item.qty)}` : "";
+    const isMine = entry.sellerName === me.name;
+    const canBuy = Boolean(me.inSafeArea && !isMine && Number(me.gold || 0) >= Number(entry.price || 0));
+    const actionBtn = isMine
+      ? `<button type="button" class="ghost-button" data-market-cancel="${escapeHtml(entry.id)}" ${me.inSafeArea ? "" : "disabled"}>↩️ Cancelar anúncio</button>`
+      : `<button type="button" class="forge-btn" data-market-buy="${escapeHtml(entry.id)}" ${canBuy ? "" : "disabled"}>💰 Comprar por ${Number(entry.price || 0)}g</button>`;
+    return `
+      <article class="forge-row">
+        <div class="forge-row-top">
+          <div class="forge-row-title">${icon}<span>${escapeHtml(item.name || "Item")}${qty}</span>${tier}</div>
+          <strong style="color:#ffd666;font-size:11px;">${Number(entry.price || 0)}g</strong>
+        </div>
+        <div class="forge-row-meta"><span>Vendedor: <strong>${escapeHtml(entry.sellerName || "Viajante")}</strong></span><span>${escapeHtml(item.bonus || item.kind || "")}</span></div>
+        ${actionBtn}
       </article>
     `;
   }).join("");
