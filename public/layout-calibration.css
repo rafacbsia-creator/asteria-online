@@ -2454,3 +2454,97 @@ html body #settings-panel.panel:not(.hidden) {
   color: #b7c2bc !important;
   margin-top: 3px !important;
 }
+
+#forge-panel {
+  position: fixed !important;
+  left: 16px !important;
+  top: 42px !important;
+  width: min(350px, calc(100vw - 240px)) !important;
+  max-height: calc(100vh - 242px) !important;
+  overflow-y: auto !important;
+  z-index: 9 !important;
+  padding: 10px 12px !important;
+}
+
+.forge-materials {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin: 4px 0 6px !important;
+  font-size: 9.5px !important;
+  color: #e4d8b4 !important;
+}
+
+.forge-materials span {
+  padding: 2px 6px !important;
+  border: 1px solid #3c3a32 !important;
+  border-radius: 2px !important;
+  background: rgba(18, 20, 21, 0.88) !important;
+}
+
+.forge-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  margin-top: 6px !important;
+}
+
+.forge-row {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  padding: 7px 8px !important;
+  border: 1px solid #3c4240 !important;
+  border-radius: 3px !important;
+  background: rgba(20, 24, 25, 0.92) !important;
+}
+
+.forge-row-top {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+}
+
+.forge-row-title {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #f4ead0 !important;
+}
+
+.forge-tier-badge {
+  padding: 1px 5px !important;
+  border-radius: 2px !important;
+  background: #5b3f16 !important;
+  border: 1px solid #d4a648 !important;
+  color: #ffe8a3 !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+}
+
+.forge-row-meta {
+  display: flex !important;
+  justify-content: space-between !important;
+  font-size: 9.5px !important;
+  color: #b4beb9 !important;
+}
+
+.forge-btn {
+  width: 100% !important;
+  min-height: 25px !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  color: #1b1508 !important;
+  background: linear-gradient(180deg, #f3cd74, #bd8224) !important;
+  border: 1px solid #634414 !important;
+  border-radius: 2px !important;
+  cursor: pointer !important;
+}
+
+.forge-btn:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
+}

@@ -78,6 +78,11 @@ const depotSlotsLabel = document.querySelector("#depot-slots-label");
 const depotStatusEl = document.querySelector("#depot-status");
 const depotGrid = document.querySelector("#depot-grid");
 const depotBagGrid = document.querySelector("#depot-bag-grid");
+const forgePanel = document.querySelector("#forge-panel");
+const forgeGold = document.querySelector("#forge-gold");
+const forgeMaterials = document.querySelector("#forge-materials");
+const forgeStatusEl = document.querySelector("#forge-status");
+const forgeList = document.querySelector("#forge-list");
 const leaderboardPanel = document.querySelector("#leaderboard-panel");
 const leaderboardList = document.querySelector("#leaderboard-list");
 const refreshLeaderboardButton = document.querySelector("#refresh-leaderboard-button");
@@ -126,6 +131,7 @@ let activeShopNpcId = "";
 let activeShopTab = "buy";
 let templeOpen = false;
 let depotOpen = false;
+let forgeOpen = false;
 let leaderboardOpen = false;
 let activeTempleNpcId = "";
 let activeRuneAim = null;
@@ -197,6 +203,7 @@ function closeFloatingGamePanels() {
   templeOpen = false;
   activeTempleNpcId = "";
   depotOpen = false;
+  forgeOpen = false;
   leaderboardOpen = false;
   activeRuneAim = null;
   pendingRuneCast = null;
@@ -210,6 +217,7 @@ function closeFloatingGamePanels() {
   shopPanel.classList.add("hidden");
   templePanel?.classList.add("hidden");
   depotPanel?.classList.add("hidden");
+  forgePanel?.classList.add("hidden");
   leaderboardPanel?.classList.add("hidden");
   skillsPanel.classList.add("hidden");
   deathPanel.classList.add("hidden");
@@ -739,6 +747,7 @@ function syncCommandDock() {
   commandDock.querySelector('[data-command="shop"]')?.classList.toggle("active", shopOpen);
   commandDock.querySelector('[data-command="temple"]')?.classList.toggle("active", templeOpen);
   commandDock.querySelector('[data-command="depot"]')?.classList.toggle("active", depotOpen);
+  commandDock.querySelector('[data-command="forge"]')?.classList.toggle("active", forgeOpen);
   commandDock.querySelector('[data-command="leaderboard"]')?.classList.toggle("active", leaderboardOpen);
   commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
   commandDock.querySelector('[data-command="battle"]')?.classList.toggle("active", settings.showBattleList);
@@ -863,6 +872,17 @@ function toggleDepotPanel() {
   depotPanel.classList.toggle("hidden", !depotOpen);
   if (depotOpen) {
     renderDepot();
+  renderForge();
+  }
+  syncCommandDock();
+}
+
+function toggleForgePanel() {
+  if (!forgePanel) return;
+  forgeOpen = !forgeOpen;
+  forgePanel.classList.toggle("hidden", !forgeOpen);
+  if (forgeOpen) {
+    renderForge();
   }
   syncCommandDock();
 }
@@ -968,6 +988,7 @@ function closeTopGamePanel() {
   if (!corpsePanel.classList.contains("hidden")) { closeCorpsePanel(); return; }
   if (templePanel && !templePanel.classList.contains("hidden")) { templeOpen = false; activeTempleNpcId = ""; templePanel.classList.add("hidden"); syncCommandDock(); return; }
   if (depotPanel && !depotPanel.classList.contains("hidden")) { depotOpen = false; depotPanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (forgePanel && !forgePanel.classList.contains("hidden")) { forgeOpen = false; forgePanel.classList.add("hidden"); syncCommandDock(); return; }
   if (leaderboardPanel && !leaderboardPanel.classList.contains("hidden")) { leaderboardOpen = false; leaderboardPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
@@ -985,6 +1006,7 @@ commandDock.addEventListener("click", (event) => {
   if (command === "quests") toggleQuestsPanel();
   if (command === "shop") toggleShopPanel();
   if (command === "depot") toggleDepotPanel();
+  if (command === "forge") toggleForgePanel();
   if (command === "temple") toggleTemplePanel();
   if (command === "leaderboard") toggleLeaderboardPanel();
   if (command === "skills") toggleSkillsPanel();
@@ -1308,6 +1330,7 @@ function applyWorldState(payload) {
   renderShop();
   renderTemple();
   renderDepot();
+  renderForge();
   renderTopBars();
   renderSkillsPanel();
   renderCorpsePanel();
@@ -1468,6 +1491,10 @@ window.addEventListener("keydown", (event) => {
   }
   if (key === "v") {
     toggleDepotPanel();
+    return;
+  }
+  if (key === "g") {
+    toggleForgePanel();
     return;
   }
   if (key === "l") {
@@ -1877,6 +1904,13 @@ depotBagGrid?.addEventListener("click", (event) => {
   if (!slot || !me) return;
   lastInventorySignature = "";
   send({ type: "depotDeposit", itemUid: slot.dataset.bagUid });
+});
+
+forgeList?.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-forge-uid]");
+  if (!button || button.disabled || !me) return;
+  lastInventorySignature = "";
+  send({ type: "forgeUpgrade", targetUid: button.dataset.forgeUid });
 });
 
 refreshLeaderboardButton?.addEventListener("click", () => {
@@ -3243,6 +3277,77 @@ function renderDepot() {
         }).join("")
       : `<div class="shop-empty" style="grid-column:1/-1">Sua mochila está vazia.</div>`;
   }
+}
+
+function countClientMaterial(itemId) {
+  return (me?.inventory || [])
+    .filter((entry) => entry && entry.id === itemId)
+    .reduce((sum, entry) => sum + Math.max(1, Number(entry.qty || 1)), 0);
+}
+
+function renderForge() {
+  if (!me || !forgePanel || forgePanel.classList.contains("hidden")) return;
+  if (forgeGold) forgeGold.textContent = Number(me.gold || 0);
+  const shardCount = countClientMaterial("rune-shard");
+  const oriCount = countClientMaterial("oriharukon-dust");
+  const lacCount = countClientMaterial("lac-dust");
+  if (forgeMaterials) {
+    forgeMaterials.innerHTML = `
+      <span>🔷 Frag. Rúnico: <strong>${shardCount}</strong></span>
+      <span>✨ Oriharucon: <strong>${oriCount}</strong></span>
+      <span>🌟 Lác: <strong>${lacCount}</strong></span>
+    `;
+  }
+  if (forgeStatusEl) {
+    forgeStatusEl.textContent = me.inSafeArea
+      ? "Você está na área segura da cidade. Em caso de falha, o equipamento mantém o nível atual."
+      : "⚠️ Entre na área segura de uma cidade para usar a Forja de Equipamentos.";
+  }
+  const recipes = Array.isArray(me.forgeRecipes) ? me.forgeRecipes : [];
+  const equipped = Object.entries(me.equipment || {})
+    .filter(([, item]) => item && item.kind === "equipamento")
+    .map(([slot, item]) => ({ item, source: `Equipado (${slot})` }));
+  const inBag = (me.inventory || [])
+    .filter((item) => item && item.kind === "equipamento")
+    .map((item) => ({ item, source: "Mochila" }));
+  const entries = [...equipped, ...inBag];
+  if (!forgeList) return;
+  if (!entries.length) {
+    forgeList.innerHTML = `<div class="shop-empty">Nenhum equipamento equipado ou na mochila para aprimorar.</div>`;
+    return;
+  }
+  forgeList.innerHTML = entries.map(({ item, source }) => {
+    const level = Number(item.refineLevel || 0);
+    const recipe = recipes[level] || null;
+    const icon = globalThis.ASTERIA_ITEMS?.markup(item, "equipment-atlas-icon") || escapeHtml(item.icon || "⚔️");
+    if (!recipe) {
+      return `
+        <article class="forge-row">
+          <div class="forge-row-top">
+            <div class="forge-row-title">${icon}<span>${escapeHtml(item.name)}</span><span class="forge-tier-badge">+${level} MÁX</span></div>
+            <small>${escapeHtml(source)}</small>
+          </div>
+          <div class="forge-row-meta"><span>${escapeHtml(item.bonus || "")}</span><span>Nível máximo atingido</span></div>
+        </article>
+      `;
+    }
+    const hasPrimary = countClientMaterial(recipe.materialId) >= Number(recipe.materialQty || 1);
+    const hasAlt = recipe.altMaterialId && countClientMaterial(recipe.altMaterialId) >= Number(recipe.altMaterialQty || 1);
+    const hasGold = Number(me.gold || 0) >= Number(recipe.gold || 0);
+    const canForge = Boolean(me.inSafeArea && hasGold && (hasPrimary || hasAlt));
+    const chancePct = Math.round(Number(recipe.chance || 0) * 100);
+    return `
+      <article class="forge-row">
+        <div class="forge-row-top">
+          <div class="forge-row-title">${icon}<span>${escapeHtml(item.name)}</span><span class="forge-tier-badge">+${level} → +${recipe.nextLevel}</span></div>
+          <small>${escapeHtml(source)}</small>
+        </div>
+        <div class="forge-row-meta"><span>${escapeHtml(item.bonus || "")}</span><span>Chance: <strong>${chancePct}%</strong></span></div>
+        <div class="forge-row-meta"><span>Custo: ${recipe.gold}g + ${escapeHtml(recipe.materialLabel)}</span></div>
+        <button type="button" class="forge-btn" data-forge-uid="${escapeHtml(item.uid)}" ${canForge ? "" : "disabled"}>🔨 Forjar para +${recipe.nextLevel}</button>
+      </article>
+    `;
+  }).join("");
 }
 
 function renderDeathPanel() {

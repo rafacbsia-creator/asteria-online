@@ -30,6 +30,13 @@ const {
   consumeBossToken,
   serializeHuntingTasksForClient,
 } = require("./tasks");
+const {
+  FORGE_RECIPES,
+  getForgeRecipe,
+  resolveMaterialPayment,
+  applyRefinedStats,
+  consumeMaterials,
+} = require("./forge");
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -944,6 +951,7 @@ function publicPlayer(player) {
     achievements: player.achievements || [],
     quests: QUEST_DEFINITIONS.filter((q) => !q.floor || q.floor <= Math.max(4, Number(player.floor || 1))).map((quest) => ({ ...quest, ...(baseQuests(player.quests)[quest.id] || {}) })),
     huntingTasks: serializeHuntingTasksForClient(player.huntingTasks),
+    forgeRecipes: FORGE_RECIPES,
     conditions: playerConditions(player),
     inSafeArea: isInSafeArea(player),
     skills: getClassConfig(player.className).skills,
@@ -2263,11 +2271,7 @@ function refineItem(player, dustUid, targetUid) {
   const template = ITEM_POOL.find(i => i.id === target.id) || target;
 
   if (isSuccess) {
-    target.refineLevel = currentLevel + 1;
-    if (template.damageBonus) target.damageBonus = template.damageBonus + (target.refineLevel * 2);
-    if (template.maxHpBonus) target.maxHpBonus = template.maxHpBonus + (target.refineLevel * 10);
-    if (template.manaBonus) target.manaBonus = template.manaBonus + (target.refineLevel * 5);
-    if (template.shieldBonus) target.shieldBonus = template.shieldBonus + (target.refineLevel * 4);
+    applyRefinedStats(target, template, currentLevel + 1);
     
     addHistory(player, "refine-success", `Refinou ${target.name} para +${target.refineLevel}.`, { itemId: target.id });
     addChat("Inventário", `${player.name} refinou ${target.icon} ${target.name} para +${target.refineLevel}!`);
@@ -2283,6 +2287,79 @@ function refineItem(player, dustUid, targetUid) {
     if (target.maxHpBonus) player.maxHp += Number(target.maxHpBonus);
     if (target.manaBonus) player.maxMana += Number(target.manaBonus);
     if (target.shieldBonus) player.shield = Math.min(80, player.shield + Number(target.shieldBonus));
+    player.hp = Math.min(player.maxHp, player.hp);
+    player.mana = Math.min(player.maxMana, player.mana);
+  }
+
+  persistPlayer(player);
+}
+
+function forgeUpgradeItem(player, targetUid) {
+  if (!player || player.dead) return;
+  if (!isInSafeArea(player)) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Use a Forja dentro da área segura da cidade!" });
+    return;
+  }
+  let target = (player.inventory || []).find((entry) => entry && entry.uid === targetUid);
+  let isEquipped = false;
+  if (!target) {
+    const equipSlot = Object.keys(player.equipment || {}).find((slot) => player.equipment[slot]?.uid === targetUid);
+    if (equipSlot) {
+      target = player.equipment[equipSlot];
+      isEquipped = true;
+    }
+  }
+  if (!target || target.kind !== "equipamento") {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Equipamento inválido para forja." });
+    return;
+  }
+  const currentLevel = Number(target.refineLevel || 0);
+  const recipe = getForgeRecipe(currentLevel);
+  if (!recipe) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Equipamento já está no nível máximo (+9)!" });
+    return;
+  }
+  if (Number(player.gold || 0) < recipe.gold) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `Ouro insuficiente (${recipe.gold}g).` });
+    return;
+  }
+  const payment = resolveMaterialPayment(player.inventory, recipe);
+  if (!payment) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `Material necessário: ${recipe.materialLabel}.` });
+    return;
+  }
+
+  player.gold -= recipe.gold;
+  consumeMaterials(player.inventory, payment.itemId, payment.qty);
+
+  const isSuccess = Math.random() <= recipe.chance;
+  const template = ITEM_POOL.find((i) => i.id === target.id) || target;
+
+  if (isEquipped) {
+    if (target.maxHpBonus) player.maxHp -= Number(target.maxHpBonus);
+    if (target.manaBonus) player.maxMana -= Number(target.manaBonus);
+    if (target.shieldBonus) player.shield = Math.max(0, player.shield - Number(target.shieldBonus));
+  }
+
+  if (isSuccess) {
+    applyRefinedStats(target, template, currentLevel + 1);
+    unlockAchievement(player, "first-forge", "Aprendiz de Ferreiro", `Aprimorou ${target.name} na Forja da Cidade.`);
+    if (target.refineLevel >= 5) {
+      unlockAchievement(player, "master-smith", "Mestre da Forja", `Forjou um equipamento para +${target.refineLevel}!`);
+    }
+    addHistory(player, "forge-success", `Forjou ${target.name} para +${target.refineLevel} (-${recipe.gold}g).`, { itemId: target.id, level: target.refineLevel });
+    addChat("Forja", `🔨 ${player.name} forjou ${target.icon} ${target.name} para +${target.refineLevel}!`, { channel: target.refineLevel >= 5 ? "global" : "local" });
+    addEffect({ type: "loot", x: player.x, y: player.y, text: `🔨 ${target.name} +${target.refineLevel}!` });
+  } else {
+    addHistory(player, "forge-fail", `Falha na forja de ${target.name} (+${currentLevel} mantido, -${recipe.gold}g).`, { itemId: target.id, level: currentLevel });
+    addChat("Forja", `${player.name} falhou ao forjar ${target.name} (+${currentLevel} mantido).`, { channel: "local" });
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `Falha na Forja (+${currentLevel} mantido)` });
+  }
+
+  if (isEquipped) {
+    if (target.maxHpBonus) player.maxHp += Number(target.maxHpBonus);
+    if (target.manaBonus) player.maxMana += Number(target.manaBonus);
+    if (target.shieldBonus) player.shield = Math.min(120, player.shield + Number(target.shieldBonus));
     player.hp = Math.min(player.maxHp, player.hp);
     player.mana = Math.min(player.maxMana, player.mana);
   }
@@ -2430,6 +2507,10 @@ function handleCommand(player, body) {
   if (body.type === "conjureRune") conjureRune(player, body.runeId || body.words || "");
   if (body.type === "useItem") useItem(player, body.itemUid);
   if (body.type === "refineItem") refineItem(player, body.dustUid, body.targetUid);
+  if (body.type === "forgeUpgrade") {
+    forgeUpgradeItem(player, String(body.targetUid || ""));
+    return;
+  }
   if (body.type === "chat") {
     const now = Date.now();
     const text = String(body.text || "").replace(/\s+/g, " ").trim().slice(0, 160);
