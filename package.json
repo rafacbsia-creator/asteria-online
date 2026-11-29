@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server/index.js",
     "check": "node server/smoke-test.js",
-    "test": "node --test server/runtime-safety.test.js server/movement.test.js server/world-regions.test.js server/tibia-mechanics.test.js",
+    "test": "node --test server/runtime-safety.test.js server/movement.test.js server/world-regions.test.js server/tibia-mechanics.test.js server/tasks.test.js",
     "check:isolated": "node server/check-isolated.js",
     "cleanup-tests": "node server/cleanup-test-data.js",
     "reset-password": "node server/reset-password.js"

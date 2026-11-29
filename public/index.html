@@ -7,7 +7,7 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css?v=2" />
     <link rel="stylesheet" href="/ui-system.css?v=2" />
-    <link rel="stylesheet" href="/layout-calibration.css?v=13" />
+    <link rel="stylesheet" href="/layout-calibration.css?v=14" />
   </head>
   <body>
     <main id="game-shell">
@@ -278,11 +278,16 @@
         <div class="panel-header">
           <div>
             <p class="eyebrow small">Diário de aventuras</p>
-            <h2>Quests de Asteria</h2>
+            <h2>Quests &amp; Tasks</h2>
           </div>
           <span class="hint">Q</span>
         </div>
-        <p class="quest-intro">Cada andar possui uma missão própria. Conclua o objetivo e resgate a recompensa aqui.</p>
+        <div id="quest-tabs" class="shop-tabs">
+          <button type="button" class="active" data-quest-tab="quests">Missões</button>
+          <button type="button" data-quest-tab="tasks">Tasks &amp; Bosses</button>
+        </div>
+        <div id="task-summary" class="task-summary hidden"></div>
+        <p id="quest-intro" class="quest-intro">Cada andar possui uma missão própria. Conclua o objetivo e resgate a recompensa aqui.</p>
         <div id="quest-list"></div>
       </section>
 
@@ -419,7 +424,7 @@
       </section>
     </main>
     <script src="/world-regions.js?v=4"></script>
-    <script src="/game.js?v=15"></script>
+    <script src="/game.js?v=16"></script>
     <script src="/item-sprite-system.js?v=2"></script>
     <script src="/sprite-system.js?v=17"></script>
     <script src="/world-sprite-system.js?v=7"></script>

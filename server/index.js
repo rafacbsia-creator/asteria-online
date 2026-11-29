@@ -21,6 +21,15 @@ const {
   resolveDeathPenalty,
 } = require("./tibia-mechanics");
 const mapRegions = require("../public/world-regions");
+const {
+  normalizeHuntingTasks,
+  startHuntingTask,
+  cancelHuntingTask,
+  recordTaskKill,
+  claimHuntingTask,
+  consumeBossToken,
+  serializeHuntingTasksForClient,
+} = require("./tasks");
 
 const PORT = Number(process.env.PORT || 3000);
 const IS_VERCEL = Boolean(process.env.VERCEL);
@@ -291,6 +300,7 @@ function snapshotPlayer(player) {
     history: player.history || [],
     achievements: player.achievements || [],
     quests: baseQuests(player.quests),
+    huntingTasks: normalizeHuntingTasks(player.huntingTasks),
     createdAt: player.createdAt,
     updatedAt: Date.now(),
   };
@@ -795,6 +805,7 @@ function createPlayer(body, user) {
       history: Array.isArray(saved.history) ? saved.history : [],
       achievements: Array.isArray(saved.achievements) ? saved.achievements : [],
       quests: baseQuests(saved.quests),
+      huntingTasks: normalizeHuntingTasks(saved.huntingTasks),
       createdAt: saved.createdAt || Date.now(),
       cooldowns: {},
       runeCooldownUntil: 0,
@@ -850,6 +861,7 @@ function createPlayer(body, user) {
     history: [],
     achievements: [],
     quests: baseQuests(),
+    huntingTasks: normalizeHuntingTasks(),
     createdAt: Date.now(),
     cooldowns: {},
     runeCooldownUntil: 0,
@@ -931,6 +943,7 @@ function publicPlayer(player) {
     history: (player.history || []).slice(0, 12),
     achievements: player.achievements || [],
     quests: QUEST_DEFINITIONS.filter((q) => !q.floor || q.floor <= Math.max(4, Number(player.floor || 1))).map((quest) => ({ ...quest, ...(baseQuests(player.quests)[quest.id] || {}) })),
+    huntingTasks: serializeHuntingTasksForClient(player.huntingTasks),
     conditions: playerConditions(player),
     inSafeArea: isInSafeArea(player),
     skills: getClassConfig(player.className).skills,
@@ -1164,6 +1177,18 @@ function rollMonsterCorpseLoot(monster) {
       });
     }
   }
+  if (monster.boss && Array.isArray(monster.guaranteedLoot)) {
+    for (const guaranteedId of monster.guaranteedLoot) {
+      const guaranteedItem = findItemTemplate(guaranteedId);
+      if (guaranteedItem) {
+        dropped.push({
+          ...guaranteedItem,
+          uid: crypto.randomUUID(),
+          qty: guaranteedItem.stackable ? 2 : 1,
+        });
+      }
+    }
+  }
   return dropped;
 }
 
@@ -1308,6 +1333,120 @@ function claimQuest(player, questId) {
   persistPlayer(player);
 }
 
+function handleStartTask(player, taskId) {
+  const result = startHuntingTask(player.huntingTasks, taskId, player.level);
+  if (!result.ok) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: result.error });
+    return;
+  }
+  player.huntingTasks = result.state;
+  addHistory(player, "task", `Iniciou a Task: ${result.task.title} (0/${result.task.target}).`);
+  addChat("Task", `${player.name} aceitou a caçada "${result.task.title}" (Andar ${result.task.floor}).`, { channel: "local" });
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `Task ativa: ${result.task.title}` });
+  persistPlayer(player);
+}
+
+function handleCancelTask(player) {
+  const result = cancelHuntingTask(player.huntingTasks);
+  if (!result.ok) return;
+  player.huntingTasks = result.state;
+  addHistory(player, "task", `Cancelou a Task: ${result.task?.title || "Caçada"}.`);
+  persistPlayer(player);
+}
+
+function handleClaimTask(player) {
+  const result = claimHuntingTask(player.huntingTasks);
+  if (!result.ok) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: result.error });
+    return;
+  }
+  player.huntingTasks = result.state;
+  const { task } = result;
+  player.xp += task.reward.xp;
+  player.gold += task.reward.gold;
+  player.stats = { ...baseStats(), ...(player.stats || {}) };
+  player.stats.xpEarned += task.reward.xp;
+  player.stats.goldEarned += task.reward.gold;
+  let converted = 0;
+  for (let i = 0; i < Number(task.reward.qty || 1); i += 1) {
+    if (!addItem(player, findItemTemplate(task.reward.itemId))) converted += 20;
+  }
+  if (converted) {
+    player.gold += converted;
+    player.stats.goldEarned += converted;
+  }
+  processLevelUps(player);
+  unlockAchievement(player, "first-task", "Caçador de Contrato", "Concluiu sua primeira Task repetível.");
+  addHistory(player, "task-reward", `Concluiu ${task.title}: +${task.reward.xp} XP, +${task.reward.gold} ouro, +${task.reward.points} pts e 1 Selo de ${task.boss.name}.`);
+  addChat("Task", `${player.name} concluiu "${task.title}" e ganhou o Selo do Boss ${task.boss.name}!`, { channel: "global" });
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `Task: +${task.reward.xp} XP · +${task.reward.gold}g · Selo Boss!` });
+  persistPlayer(player);
+}
+
+function handleSummonTaskBoss(player, taskId) {
+  if (!player || player.dead) return;
+  if (isInSafeArea(player)) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Saia da área segura para invocar o Boss!" });
+    return;
+  }
+  const activeBossOnFloor = monsters.find((m) => m.boss && m.hp > 0 && Number(m.floor || 1) === Number(player.floor || 1) && m.bossTaskId === taskId);
+  if (activeBossOnFloor) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `${activeBossOnFloor.type} já está vivo neste andar!` });
+    return;
+  }
+  const check = consumeBossToken(player.huntingTasks, taskId);
+  if (!check.ok) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: check.error });
+    return;
+  }
+  const { task } = check;
+  if (Number(player.floor || 1) !== task.floor) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: `Vá ao Andar ${task.floor} para invocar ${task.boss.name}.` });
+    return;
+  }
+  player.huntingTasks = check.state;
+  const archetype = MONSTER_TYPES.find((item) => item.id === task.boss.kind) || MONSTER_TYPES[0];
+  const floorScale = 1 + (task.floor - 1) * 0.35;
+  const hp = Math.round(archetype.hp * floorScale * task.boss.hpMult);
+  const goldBase = ((archetype.gold?.[0] || 6) + (archetype.gold?.[1] || 12)) * 0.5;
+  let spawnX = clamp(player.x + (Math.random() > 0.5 ? 115 : -115), 220, WORLD.width - 220);
+  let spawnY = clamp(player.y + (Math.random() > 0.5 ? 90 : -90), 220, WORLD.height - 220);
+  if (insideSafeBounds({ x: spawnX, y: spawnY, floor: task.floor }, 40)) {
+    spawnX = clamp(player.x, 220, WORLD.width - 220);
+    spawnY = clamp(player.y + 120, 220, WORLD.height - 220);
+  }
+  const bossMonster = {
+    id: `boss-${task.id}-${Date.now().toString(36)}`,
+    spawnNumber: 0,
+    floor: task.floor,
+    kind: archetype.id,
+    type: task.boss.name,
+    boss: true,
+    bossTaskId: task.id,
+    bossOwnerId: player.id,
+    guaranteedLoot: task.boss.guaranteedLoot,
+    x: spawnX,
+    y: spawnY,
+    hp,
+    maxHp: hp,
+    damage: Math.round(archetype.damage * floorScale * task.boss.damageMult),
+    xp: Math.round(archetype.xp * floorScale * task.boss.xpMult),
+    gold: Math.round(goldBase * (1 + task.floor * 0.3) * task.boss.goldMult),
+    speed: archetype.speed * 1.05,
+    lootTable: archetype.loot,
+    dir: Math.random() * Math.PI * 2,
+    nextTurn: Date.now() + 1800,
+    nextAttackAt: 0,
+    nextSkillAt: Date.now() + 2600,
+    elite: true,
+  };
+  monsters.push(bossMonster);
+  addHistory(player, "boss", `Invocou o Boss ${bossMonster.type} no Andar ${task.floor}!`);
+  addChat("Boss", `👹 ${player.name} invocou o Boss ${bossMonster.type} no Andar ${task.floor}!`, { channel: "global" });
+  addEffect({ type: "loot", x: bossMonster.x, y: bossMonster.y, text: `👹 BOSS: ${bossMonster.type}!` });
+  persistPlayer(player);
+}
+
 function awardKill(player, monster) {
   player.stats = { ...baseStats(), ...(player.stats || {}) };
   player.stats.kills += 1;
@@ -1340,6 +1479,22 @@ function awardKill(player, monster) {
   };
   corpses.push(corpse);
   updateQuestProgress(player, monster);
+  const taskUpdate = recordTaskKill(player.huntingTasks, monster);
+  if (taskUpdate.updated) {
+    player.huntingTasks = taskUpdate.state;
+    if (taskUpdate.justCompleted) {
+      addHistory(player, "task", `Task concluída: ${taskUpdate.task.title}! Abra Quests → Tasks para resgatar.`);
+      addChat("Task", `${player.name} completou a caçada "${taskUpdate.task.title}"!`, { channel: "local" });
+      addEffect({ type: "loot", x: player.x, y: player.y, text: `Task pronta: ${taskUpdate.task.title}!` });
+    }
+  }
+  if (monster.boss) {
+    player.huntingTasks = normalizeHuntingTasks(player.huntingTasks);
+    player.huntingTasks.bossKills += 1;
+    unlockAchievement(player, "boss-slayer", "Carrasco de Bosses", `Derrotou o Boss ${monster.type}.`);
+    addHistory(player, "boss-kill", `Derrotou o Boss ${monster.type} no Andar ${monster.floor || 1}!`);
+    addChat("Boss", `🏆 ${player.name} derrotou o Boss ${monster.type} no Andar ${monster.floor || 1}!`, { channel: "global" });
+  }
   addEffect({ type: "loot", x: monster.x, y: monster.y, text: `Despojos de ${monster.type} · +${xpEarned} XP` });
   addChat("Combate", `${player.name} derrotou ${monster.type} (+${xpEarned} XP). Abra o corpo no chão para saquear.`, { channel: "local" });
   processLevelUps(player);
@@ -1352,10 +1507,17 @@ function damageMonster(player, monster, amount, label) {
   addEffect({ type: "hit", x: monster.x, y: monster.y, text: `-${amount}`, label });
   if (monster.hp === 0) {
     awardKill(player, monster);
-    setTimeout(() => {
-      const fresh = createMonster(Number(monster.spawnNumber || monster.id.split("-").pop()));
-      Object.assign(monster, fresh);
-    }, 4200);
+    if (monster.boss) {
+      setTimeout(() => {
+        const idx = monsters.indexOf(monster);
+        if (idx >= 0) monsters.splice(idx, 1);
+      }, 1500);
+    } else {
+      setTimeout(() => {
+        const fresh = createMonster(Number(monster.spawnNumber || monster.id.split("-").pop()));
+        Object.assign(monster, fresh);
+      }, 4200);
+    }
   }
   return true;
 }
@@ -2204,6 +2366,22 @@ function handleCommand(player, body) {
     claimQuest(player, String(body.questId || ""));
     return;
   }
+  if (body.type === "startTask") {
+    handleStartTask(player, String(body.taskId || ""));
+    return;
+  }
+  if (body.type === "cancelTask") {
+    handleCancelTask(player);
+    return;
+  }
+  if (body.type === "claimTask") {
+    handleClaimTask(player);
+    return;
+  }
+  if (body.type === "summonTaskBoss") {
+    handleSummonTaskBoss(player, String(body.taskId || ""));
+    return;
+  }
   if (body.type === "sellItem") {
     sellInventoryItem(player, String(body.itemUid || ""));
     return;
@@ -2804,6 +2982,8 @@ const server = http.createServer(async (req, res) => {
             xp: Number(ch.xp || 0),
             gold: Number(ch.gold || 0),
             floor: Number(ch.floor || 1),
+            taskPoints: Number(ch.huntingTasks?.taskPoints || 0),
+            bossKills: Number(ch.huntingTasks?.bossKills || 0),
             updatedAt: Number(ch.updatedAt || 0),
           }))
           .sort((a, b) => (b.level - a.level) || (b.xp - a.xp) || (b.gold - a.gold))

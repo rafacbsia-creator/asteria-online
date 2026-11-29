@@ -59,12 +59,15 @@ const progressSummary = document.querySelector("#progress-summary");
 const achievementList = document.querySelector("#achievement-list");
 const historyList = document.querySelector("#history-list");
 const questsPanel = document.querySelector("#quests-panel");
+const questTabs = document.querySelector("#quest-tabs");
+const questIntro = document.querySelector("#quest-intro");
+const taskSummary = document.querySelector("#task-summary");
 const questList = document.querySelector("#quest-list");
 const shopPanel = document.querySelector("#shop-panel");
 const shopTitle = document.querySelector("#shop-title");
 const shopGold = document.querySelector("#shop-gold");
 const shopList = document.querySelector("#shop-list");
-const shopTabs = document.querySelector(".shop-tabs");
+const shopTabs = document.querySelector("#shop-panel .shop-tabs");
 const templePanel = document.querySelector("#temple-panel");
 const templeTitle = document.querySelector("#temple-title");
 const templeGold = document.querySelector("#temple-gold");
@@ -891,7 +894,7 @@ async function loadLeaderboard() {
           </div>
           <div class="leaderboard-stats">
             <strong>Nv. ${Number(entry.level || 1)}</strong>
-            <small>${Number(entry.gold || 0)}g</small>
+            <small>${Number(entry.gold || 0)}g${Number(entry.taskPoints || 0) > 0 ? ` · ${Number(entry.taskPoints)} pts` : ""}</small>
           </div>
         </div>
       `;
@@ -1798,10 +1801,42 @@ window.addEventListener("pointerdown", (event) => {
   if (!resolveHoveredItem(event.target)) hideItemHoverTooltip();
 });
 
+let activeQuestTab = "quests";
+
+questTabs?.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-quest-tab]");
+  if (!button) return;
+  activeQuestTab = button.dataset.questTab || "quests";
+  questTabs.querySelectorAll("[data-quest-tab]").forEach((tab) => tab.classList.toggle("active", tab === button));
+  renderQuests();
+});
+
 questList.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-quest-id]");
-  if (!button || button.disabled || !me) return;
-  send({ type: "claimQuest", questId: button.dataset.questId });
+  if (!me) return;
+  const questBtn = event.target.closest("button[data-quest-id]");
+  if (questBtn && !questBtn.disabled) {
+    send({ type: "claimQuest", questId: questBtn.dataset.questId });
+    return;
+  }
+  const startBtn = event.target.closest("button[data-start-task]");
+  if (startBtn && !startBtn.disabled) {
+    send({ type: "startTask", taskId: startBtn.dataset.startTask });
+    return;
+  }
+  const cancelBtn = event.target.closest("button[data-cancel-task]");
+  if (cancelBtn && !cancelBtn.disabled) {
+    send({ type: "cancelTask" });
+    return;
+  }
+  const claimTaskBtn = event.target.closest("button[data-claim-task]");
+  if (claimTaskBtn && !claimTaskBtn.disabled) {
+    send({ type: "claimTask" });
+    return;
+  }
+  const summonBtn = event.target.closest("button[data-summon-boss]");
+  if (summonBtn && !summonBtn.disabled) {
+    send({ type: "summonTaskBoss", taskId: summonBtn.dataset.summonBoss });
+  }
 });
 
 shopTabs?.addEventListener("click", (event) => {
@@ -2997,6 +3032,53 @@ function renderProgress() {
 
 function renderQuests() {
   if (!me || questsPanel.classList.contains("hidden")) return;
+  questTabs?.querySelectorAll("[data-quest-tab]").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.questTab === activeQuestTab);
+  });
+  if (activeQuestTab === "tasks") {
+    const ht = me.huntingTasks || { tasks: [], taskPoints: 0, bossKills: 0, activeTaskId: null };
+    if (questIntro) {
+      questIntro.textContent = "Tasks repetíveis de caça: conclua para ganhar XP, ouro, Pontos de Task e Selos para invocar o Boss do andar (fora da cidade).";
+    }
+    if (taskSummary) {
+      taskSummary.classList.remove("hidden");
+      taskSummary.innerHTML = `<span>🎯 Pontos de Task: <strong>${Number(ht.taskPoints || 0)}</strong></span><span>👹 Bosses abatidos: <strong>${Number(ht.bossKills || 0)}</strong></span>`;
+    }
+    const tasks = Array.isArray(ht.tasks) ? ht.tasks : [];
+    questList.innerHTML = tasks.map((task) => {
+      const pct = task.active ? Math.min(100, (Number(task.progress || 0) / Number(task.target || 1)) * 100) : 0;
+      const levelOk = Number(me.level || 1) >= Number(task.minLevel || 1);
+      const canSummon = Number(task.bossTokens || 0) > 0 && Number(me.floor || 1) === Number(task.floor || 1) && !me.inSafeArea;
+      const statusText = task.completed
+        ? "Task concluída! Resgate para receber o Selo do Boss."
+        : task.active
+          ? `Ativa · ${task.progress}/${task.target}`
+          : levelOk
+            ? `Disponível · Nv. ${task.minLevel}+`
+            : `Requer Nível ${task.minLevel}`;
+      const primaryAction = task.completed
+        ? `<button type="button" data-claim-task="1">🏆 Resgatar (+${task.reward.points} pts &amp; Selo Boss)</button>`
+        : task.active
+          ? `<button type="button" data-cancel-task="1" class="ghost-button">Cancelar Task</button>`
+          : `<button type="button" data-start-task="${escapeHtml(task.id)}" ${!levelOk ? "disabled" : ""}>Aceitar Task</button>`;
+      const bossButton = Number(task.bossTokens || 0) > 0
+        ? `<button type="button" class="boss-summon-btn" data-summon-boss="${escapeHtml(task.id)}" ${!canSummon ? "disabled" : ""} title="${canSummon ? `Invocar ${escapeHtml(task.bossName)} neste andar` : `Vá ao Andar ${task.floor} fora da cidade para invocar`}">👹 Invocar ${escapeHtml(task.bossName)} (${task.bossTokens})</button>`
+        : "";
+      return `<article class="quest-entry ${task.completed ? "complete" : ""}">
+        <div class="quest-heading"><span class="quest-floor">Andar ${task.floor}</span><strong>${escapeHtml(task.title)}</strong></div>
+        <p>${escapeHtml(task.description)}</p>
+        <div class="quest-meter"><span style="width:${pct}%"></span></div>
+        <div class="quest-status"><span>${escapeHtml(statusText)}</span><small>+${task.reward.xp} XP · +${task.reward.gold}g · +${task.reward.points} pts</small></div>
+        <div class="task-badge-row"><span>Boss: <strong>${escapeHtml(task.bossName)}</strong></span><span>Concluída ${Number(task.completedCount || 0)}x · Selos: ${Number(task.bossTokens || 0)}</span></div>
+        <div class="task-actions">${primaryAction}${bossButton}</div>
+      </article>`;
+    }).join("") || `<p class="muted">As tasks serão carregadas ao reconectar.</p>`;
+    return;
+  }
+  if (taskSummary) taskSummary.classList.add("hidden");
+  if (questIntro) {
+    questIntro.textContent = "Cada andar possui uma missão própria. Conclua o objetivo e resgate a recompensa aqui.";
+  }
   const quests = me.quests || [];
   questList.innerHTML = quests.map((quest) => {
     const pct = Math.min(100, (Number(quest.progress || 0) / Number(quest.target || 1)) * 100);
@@ -4569,7 +4651,7 @@ function drawMonster(monster) {
   const anim = getMonsterAnim(monster);
   const p = toScreen({ x: anim.rx, y: anim.ry });
   const kind = monster.kind || "boar";
-  const scale = monster.elite ? 1.25 : 1;
+  const scale = monster.boss ? 1.5 : (monster.elite ? 1.25 : 1);
   const palettes = {
     boar: ["#6b3a32", "#2b1716", "#f0c4a0"],
     wolf: ["#5e6570", "#20262c", "#dbe6ef"],
@@ -4904,21 +4986,30 @@ function drawMonster(monster) {
 
   ctx.restore();
 
-  if (monster.elite) {
+  if (monster.boss) {
+    const pulse = 1 + Math.sin(Date.now() * 0.006) * 0.08;
+    ctx.strokeStyle = "rgba(255, 92, 66, 0.9)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, 34 * scale * pulse, 13 * scale * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (monster.elite) {
     ctx.strokeStyle = "rgba(255, 218, 142, 0.72)";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.ellipse(p.x, p.y, 28 * scale, 10 * scale, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
-  ctx.fillStyle = "rgba(0,0,0,0.52)";
-  ctx.fillRect(p.x - 24, p.y - 54 * scale + bodyBob, 48, 6);
-  ctx.fillStyle = monster.elite ? "#ffd36f" : "#ff7777";
-  ctx.fillRect(p.x - 24, p.y - 54 * scale + bodyBob, 48 * (monster.hp / monster.maxHp), 6);
+  const barW = monster.boss ? 68 : 48;
+  ctx.fillStyle = "rgba(0,0,0,0.6)";
+  ctx.fillRect(p.x - barW / 2, p.y - 54 * scale + bodyBob, barW, monster.boss ? 8 : 6);
+  ctx.fillStyle = monster.boss ? "#ff4e3a" : (monster.elite ? "#ffd36f" : "#ff7777");
+  ctx.fillRect(p.x - barW / 2, p.y - 54 * scale + bodyBob, barW * (monster.hp / monster.maxHp), monster.boss ? 8 : 6);
   const closeToPlayer = me && Math.hypot(monster.x - me.x, monster.y - me.y) < 170;
   const isTarget = monster.id === combatTargetId;
   if (isTarget) drawTargetBox(p.x, p.y - 18 * scale + bodyBob, scale);
-  if (monster.elite || closeToPlayer || isTarget) drawName(p.x, p.y - 62 * scale + bodyBob, monster.type, isTarget ? "#ff3333" : (monster.elite ? "#ffe7a2" : "#ffc6c6"));
+  const displayName = monster.boss ? `👑 ${monster.type}` : monster.type;
+  if (monster.boss || monster.elite || closeToPlayer || isTarget) drawName(p.x, p.y - 62 * scale + bodyBob, displayName, isTarget ? "#ff3333" : (monster.boss ? "#ffae66" : (monster.elite ? "#ffe7a2" : "#ffc6c6")));
 }
 
 function drawEffectUnder(effect) {
