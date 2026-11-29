@@ -281,6 +281,7 @@ function snapshotPlayer(player) {
     floor: player.floor || 1,
     rescueAvailableAt: player.rescueAvailableAt || 0,
     inventory: player.inventory,
+    depot: Array.isArray(player.depot) ? player.depot : [],
     equipment: player.equipment || {},
     blessings: normalizeBlessings(player.blessings),
     proficiencies: player.proficiencies || baseProficiencies(player.className),
@@ -784,6 +785,7 @@ function createPlayer(body, user) {
       defense: Number(saved.defense || 0),
       floor: saved.floor || 1,
       inventory: Array.isArray(saved.inventory) ? saved.inventory : [],
+      depot: Array.isArray(saved.depot) ? saved.depot : [],
       equipment: saved.equipment || {},
       blessings: normalizeBlessings(saved.blessings),
       proficiencies: { ...baseProficiencies(saved.className || safeClass), ...(saved.proficiencies || {}) },
@@ -838,6 +840,7 @@ function createPlayer(body, user) {
       { ...ITEM_POOL[1], uid: crypto.randomUUID(), qty: 1 },
       { ...ITEM_POOL[4], uid: crypto.randomUUID(), qty: 1 },
     ],
+    depot: [],
     equipment: {},
     blessings: [],
     proficiencies: baseProficiencies(safeClass),
@@ -908,6 +911,8 @@ function publicPlayer(player) {
     floor: player.floor || 1,
     rescueAvailableAt: player.rescueAvailableAt || 0,
     inventory: player.inventory.map((item) => ({ ...item, sellValue: itemSellValue(item) })),
+    depot: (player.depot || []).map((item) => ({ ...item, sellValue: itemSellValue(item) })),
+    depotLimit: 60,
     equipment: player.equipment || {},
     blessings: normalizeBlessings(player.blessings),
     blessingCost: blessingCostForLevel(player.level),
@@ -1560,6 +1565,94 @@ function sellInventoryItem(player, itemUid) {
   return true;
 }
 
+function isQuickSellLoot(item) {
+  if (!item) return false;
+  if (item.kind === "equipamento" || item.slot || item.equipSlot) return false;
+  if (item.usable || item.runeType || item.id === "blank-rune" || item.refineBonus) return false;
+  return item.kind === "material" || item.kind === "loot" || item.kind === "tesouro" || item.category === "loot" || !item.usable;
+}
+
+function sellAllLoot(player) {
+  if (!player || !Array.isArray(player.inventory)) return false;
+  let totalGold = 0;
+  let soldCount = 0;
+  const remaining = [];
+  for (const item of player.inventory) {
+    if (isQuickSellLoot(item)) {
+      const qty = Math.max(1, Number(item.qty || 1));
+      totalGold += itemSellValue(item) * qty;
+      soldCount += qty;
+    } else {
+      remaining.push(item);
+    }
+  }
+  if (!soldCount) {
+    addEffect({ type: "hit", x: player.x, y: player.y, text: "Sem loots para vender" });
+    return false;
+  }
+  player.inventory = remaining;
+  player.gold += totalGold;
+  player.stats = { ...baseStats(), ...(player.stats || {}) };
+  player.stats.goldEarned += totalGold;
+  addHistory(player, "item-sold", `Vendeu ${soldCount} loots por ${totalGold} ouro.`, { soldCount, value: totalGold });
+  addChat("Mercado", `${player.name} vendeu ${soldCount} itens de loot por ${totalGold} ouro.`);
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `+${totalGold} ouro (${soldCount}x)` });
+  persistPlayer(player);
+  return true;
+}
+
+function depotDepositItem(player, itemUid) {
+  if (!player || !isInSafeArea(player)) {
+    addEffect({ type: "hit", x: player?.x || 0, y: player?.y || 0, text: "Acesse o Baú na cidade" });
+    return false;
+  }
+  player.depot = Array.isArray(player.depot) ? player.depot : [];
+  const idx = (player.inventory || []).findIndex((entry) => entry.uid === itemUid || entry.id === itemUid);
+  if (idx < 0) return false;
+  const item = player.inventory[idx];
+  const stackable = item.kind !== "equipamento" && !item.slot && !item.equipSlot;
+  const existing = stackable ? player.depot.find((d) => d.id === item.id) : null;
+  if (existing) {
+    existing.qty = Number(existing.qty || 1) + Number(item.qty || 1);
+  } else {
+    if (player.depot.length >= 60) {
+      addEffect({ type: "hit", x: player.x, y: player.y, text: "Baú cheio (60/60)" });
+      return false;
+    }
+    player.depot.push({ ...item, uid: item.uid || crypto.randomUUID() });
+  }
+  player.inventory.splice(idx, 1);
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `Guardou ${item.name}` });
+  persistPlayer(player);
+  return true;
+}
+
+function depotWithdrawItem(player, itemUid) {
+  if (!player || !isInSafeArea(player)) {
+    addEffect({ type: "hit", x: player?.x || 0, y: player?.y || 0, text: "Acesse o Baú na cidade" });
+    return false;
+  }
+  player.depot = Array.isArray(player.depot) ? player.depot : [];
+  const idx = player.depot.findIndex((entry) => entry.uid === itemUid || entry.id === itemUid);
+  if (idx < 0) return false;
+  const item = player.depot[idx];
+  const stackable = item.kind !== "equipamento" && !item.slot && !item.equipSlot;
+  const existing = stackable ? (player.inventory || []).find((i) => i.id === item.id) : null;
+  if (existing) {
+    existing.qty = Number(existing.qty || 1) + Number(item.qty || 1);
+  } else {
+    if ((player.inventory || []).length >= 24) {
+      addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia (24/24)" });
+      return false;
+    }
+    player.inventory.push({ ...item, uid: item.uid || crypto.randomUUID() });
+  }
+  player.depot.splice(idx, 1);
+  addEffect({ type: "loot", x: player.x, y: player.y, text: `Retirou ${item.name}` });
+  persistPlayer(player);
+  return true;
+}
+
 function deleteInventoryItem(player, itemUid) {
   const item = player?.inventory?.find((entry) => entry.uid === itemUid || entry.id === itemUid);
   if (!item) return false;
@@ -2113,6 +2206,18 @@ function handleCommand(player, body) {
   }
   if (body.type === "sellItem") {
     sellInventoryItem(player, String(body.itemUid || ""));
+    return;
+  }
+  if (body.type === "sellAllLoot") {
+    sellAllLoot(player);
+    return;
+  }
+  if (body.type === "depotDeposit") {
+    depotDepositItem(player, String(body.itemUid || ""));
+    return;
+  }
+  if (body.type === "depotWithdraw") {
+    depotWithdrawItem(player, String(body.itemUid || ""));
     return;
   }
   if (body.type === "buyItem") {
@@ -2687,6 +2792,24 @@ const server = http.createServer(async (req, res) => {
           }));
         const dbHealth = await database.health();
         return sendJson(res, 200, { ok: true, database: dbHealth, account: displayName(user), characters });
+      }
+      if (req.method === "GET" && pathname === "/api/leaderboard") {
+        await ensureStoreReady();
+        const leaderboard = Object.entries(characterStore)
+          .filter(([key, ch]) => ch && !isTestCharacter(key, ch))
+          .map(([, ch]) => ({
+            name: ch.name || "Viajante",
+            className: ch.className || "Guardião",
+            level: Number(ch.level || 1),
+            xp: Number(ch.xp || 0),
+            gold: Number(ch.gold || 0),
+            floor: Number(ch.floor || 1),
+            updatedAt: Number(ch.updatedAt || 0),
+          }))
+          .sort((a, b) => (b.level - a.level) || (b.xp - a.xp) || (b.gold - a.gold))
+          .slice(0, 25)
+          .map((entry, idx) => ({ rank: idx + 1, ...entry }));
+        return sendJson(res, 200, { ok: true, leaderboard });
       }
       if (req.method === "GET" && pathname === "/api/characters") {
         await ensureStoreReady({ force: true });

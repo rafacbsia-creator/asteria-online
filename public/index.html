@@ -7,7 +7,7 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css?v=2" />
     <link rel="stylesheet" href="/ui-system.css?v=2" />
-    <link rel="stylesheet" href="/layout-calibration.css?v=12" />
+    <link rel="stylesheet" href="/layout-calibration.css?v=13" />
   </head>
   <body>
     <main id="game-shell">
@@ -167,7 +167,9 @@
         <button type="button" data-command="progress" title="Abrir histórico (H)"><span>📜</span><small>H</small></button>
         <button type="button" data-command="quests" title="Abrir diário de quests (Q)"><span>❗</span><small>Q</small></button>
         <button type="button" data-command="shop" title="Abrir loja do NPC próximo"><span>⚖️</span><small>Loja</small></button>
+        <button type="button" data-command="depot" title="Abrir Baú da Cidade (V)"><span>📦</span><small>Baú</small></button>
         <button type="button" data-command="temple" title="Altar de Bênçãos do Templo (T)"><span>🙏</span><small>Templo</small></button>
+        <button type="button" data-command="leaderboard" title="Ranking Global Online (L)"><span>🏆</span><small>Rank</small></button>
         <button type="button" data-command="skills" title="Abrir skills (C)"><span>⚔️</span><small>C</small></button>
         <button type="button" data-command="battle" title="Alternar Lista de Batalha (B)"><span>🎯</span><small>B</small></button>
         <button type="button" data-command="bot" title="Ativar/Desativar Bot Automático (Z)"><span>🤖</span><small>Bot</small></button>
@@ -354,6 +356,32 @@
         <div id="temple-list"></div>
       </section>
 
+      <section id="depot-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Armazém da Cidade</p>
+            <h2>Baú Seguro</h2>
+          </div>
+          <span class="hint" id="depot-slots-label">0/60</span>
+        </div>
+        <div id="depot-status" class="temple-summary">Guarde itens raros e materiais com segurança na cidade.</div>
+        <p class="eyebrow small">Itens no Baú (clique para retirar)</p>
+        <div id="depot-grid" class="depot-grid"></div>
+        <p class="eyebrow small" style="margin-top:6px;">Sua Mochila (clique para guardar)</p>
+        <div id="depot-bag-grid" class="depot-grid"></div>
+      </section>
+
+      <section id="leaderboard-panel" class="card hidden">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow small">Comunidade Online</p>
+            <h2>Ranking Global</h2>
+          </div>
+          <button id="refresh-leaderboard-button" class="ghost-button" type="button">Atualizar</button>
+        </div>
+        <div id="leaderboard-list" class="leaderboard-list"></div>
+      </section>
+
       <section id="corpse-panel" class="card hidden">
         <div class="panel-header">
           <div>
@@ -391,7 +419,7 @@
       </section>
     </main>
     <script src="/world-regions.js?v=4"></script>
-    <script src="/game.js?v=14"></script>
+    <script src="/game.js?v=15"></script>
     <script src="/item-sprite-system.js?v=2"></script>
     <script src="/sprite-system.js?v=17"></script>
     <script src="/world-sprite-system.js?v=7"></script>

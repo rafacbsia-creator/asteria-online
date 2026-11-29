@@ -2292,3 +2292,116 @@ html body #settings-panel.panel:not(.hidden) {
   font-size: 8.5px !important;
   line-height: 1.25 !important;
 }
+
+/* --------------------------------------------------------------------------
+   Baú da Cidade (#depot-panel), Ranking Global (#leaderboard-panel) e Venda Rápida
+   -------------------------------------------------------------------------- */
+#depot-panel,
+#leaderboard-panel {
+  position: absolute !important;
+  top: 42px !important;
+  left: 14px !important;
+  width: min(312px, calc(100vw - var(--side-width) - 28px)) !important;
+  max-height: calc(100vh - 242px) !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin !important;
+  padding: 6px 8px !important;
+  z-index: 24 !important;
+}
+
+.depot-grid {
+  display: grid !important;
+  grid-template-columns: repeat(6, 1fr) !important;
+  gap: 3px !important;
+  margin-top: 3px !important;
+}
+
+.depot-slot {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 2px !important;
+  position: relative !important;
+  display: grid !important;
+  place-items: center !important;
+  border: 1px solid #141819 !important;
+  border-radius: 2px !important;
+  background: linear-gradient(180deg, #2b3133, #191d1e) !important;
+  cursor: pointer !important;
+}
+
+.depot-slot:hover {
+  border-color: #d6b45e !important;
+}
+
+.depot-slot .item-qty {
+  position: absolute !important;
+  right: 2px !important;
+  bottom: 1px !important;
+  font-size: 8px !important;
+  font-weight: 800 !important;
+  color: #f7d58b !important;
+  text-shadow: 1px 1px 0 #000 !important;
+}
+
+.leaderboard-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  margin-top: 4px !important;
+}
+
+.leaderboard-row {
+  display: grid !important;
+  grid-template-columns: 26px 1fr auto !important;
+  align-items: center !important;
+  gap: 6px !important;
+  padding: 4px 6px !important;
+  border: 1px solid #141819 !important;
+  border-radius: 2px !important;
+  background: rgba(24, 29, 31, 0.92) !important;
+  font-size: 10px !important;
+}
+
+.leaderboard-row.is-me {
+  border-color: #d6b45e !important;
+  background: rgba(62, 52, 28, 0.55) !important;
+}
+
+.leaderboard-rank {
+  font-weight: 900 !important;
+  color: #f4d27a !important;
+  text-align: center !important;
+}
+
+.leaderboard-main strong {
+  display: block !important;
+  font-size: 10.5px !important;
+  color: #f3ede0 !important;
+}
+
+.leaderboard-main small {
+  display: block !important;
+  font-size: 8.5px !important;
+  color: #9ba5a0 !important;
+}
+
+.leaderboard-metrics {
+  text-align: right !important;
+  font-size: 9.5px !important;
+  color: #ffd666 !important;
+  font-weight: 700 !important;
+}
+
+.sell-all-loot-btn {
+  width: 100% !important;
+  min-height: 26px !important;
+  height: 26px !important;
+  margin: 0 0 5px !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  color: #19140a !important;
+  background: linear-gradient(180deg, #f5d67e, #bf8827) !important;
+  border: 1px solid #5a3f12 !important;
+  border-radius: 2px !important;
+  cursor: pointer !important;
+}

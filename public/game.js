@@ -70,6 +70,14 @@ const templeTitle = document.querySelector("#temple-title");
 const templeGold = document.querySelector("#temple-gold");
 const templeSummary = document.querySelector("#temple-summary");
 const templeList = document.querySelector("#temple-list");
+const depotPanel = document.querySelector("#depot-panel");
+const depotSlotsLabel = document.querySelector("#depot-slots-label");
+const depotStatusEl = document.querySelector("#depot-status");
+const depotGrid = document.querySelector("#depot-grid");
+const depotBagGrid = document.querySelector("#depot-bag-grid");
+const leaderboardPanel = document.querySelector("#leaderboard-panel");
+const leaderboardList = document.querySelector("#leaderboard-list");
+const refreshLeaderboardButton = document.querySelector("#refresh-leaderboard-button");
 const deathPenaltySummary = document.querySelector("#death-penalty-summary");
 const runeAimBanner = document.querySelector("#rune-aim-banner");
 const topBars = document.querySelector("#top-bars");
@@ -114,6 +122,8 @@ let shopOpen = false;
 let activeShopNpcId = "";
 let activeShopTab = "buy";
 let templeOpen = false;
+let depotOpen = false;
+let leaderboardOpen = false;
 let activeTempleNpcId = "";
 let activeRuneAim = null;
 let pendingRuneCast = null;
@@ -183,6 +193,8 @@ function closeFloatingGamePanels() {
   activeShopNpcId = "";
   templeOpen = false;
   activeTempleNpcId = "";
+  depotOpen = false;
+  leaderboardOpen = false;
   activeRuneAim = null;
   pendingRuneCast = null;
   canvas.classList.remove("rune-crosshair");
@@ -194,6 +206,8 @@ function closeFloatingGamePanels() {
   questsPanel.classList.add("hidden");
   shopPanel.classList.add("hidden");
   templePanel?.classList.add("hidden");
+  depotPanel?.classList.add("hidden");
+  leaderboardPanel?.classList.add("hidden");
   skillsPanel.classList.add("hidden");
   deathPanel.classList.add("hidden");
   rightSidebar.classList.add("hidden");
@@ -721,6 +735,8 @@ function syncCommandDock() {
   commandDock.querySelector('[data-command="quests"]')?.classList.toggle("active", questsOpen);
   commandDock.querySelector('[data-command="shop"]')?.classList.toggle("active", shopOpen);
   commandDock.querySelector('[data-command="temple"]')?.classList.toggle("active", templeOpen);
+  commandDock.querySelector('[data-command="depot"]')?.classList.toggle("active", depotOpen);
+  commandDock.querySelector('[data-command="leaderboard"]')?.classList.toggle("active", leaderboardOpen);
   commandDock.querySelector('[data-command="skills"]')?.classList.toggle("active", settings.showSkillsPanel);
   commandDock.querySelector('[data-command="battle"]')?.classList.toggle("active", settings.showBattleList);
   commandDock.querySelector('[data-command="bot"]')?.classList.toggle("active", botActive);
@@ -838,6 +854,63 @@ function toggleTemplePanel() {
   openTemplePanel();
 }
 
+function toggleDepotPanel() {
+  if (!depotPanel) return;
+  depotOpen = !depotOpen;
+  depotPanel.classList.toggle("hidden", !depotOpen);
+  if (depotOpen) {
+    renderDepot();
+  }
+  syncCommandDock();
+}
+
+async function loadLeaderboard() {
+  if (!leaderboardList) return;
+  leaderboardList.innerHTML = `<div class="shop-empty">Carregando ranking online...</div>`;
+  try {
+    const response = await fetch("/api/leaderboard", { credentials: "same-origin" });
+    const data = await response.json();
+    if (!response.ok || !data?.ok) {
+      leaderboardList.innerHTML = `<div class="shop-empty">Não foi possível carregar o ranking agora.</div>`;
+      return;
+    }
+    const rows = Array.isArray(data.leaderboard) ? data.leaderboard : [];
+    if (!rows.length) {
+      leaderboardList.innerHTML = `<div class="shop-empty">Nenhum herói registrado ainda.</div>`;
+      return;
+    }
+    leaderboardList.innerHTML = rows.map((entry) => {
+      const medal = entry.rank === 1 ? "🥇" : entry.rank === 2 ? "🥈" : entry.rank === 3 ? "🥉" : `#${entry.rank}`;
+      const isMe = me && entry.name === me.name;
+      return `
+        <div class="leaderboard-row${isMe ? " is-self" : ""}">
+          <span class="leaderboard-rank">${medal}</span>
+          <div class="leaderboard-hero">
+            <strong>${escapeHtml(entry.name)}</strong>
+            <small>${escapeHtml(entry.className)} · Andar ${Number(entry.floor || 1)}</small>
+          </div>
+          <div class="leaderboard-stats">
+            <strong>Nv. ${Number(entry.level || 1)}</strong>
+            <small>${Number(entry.gold || 0)}g</small>
+          </div>
+        </div>
+      `;
+    }).join("");
+  } catch {
+    leaderboardList.innerHTML = `<div class="shop-empty">Falha de conexão ao buscar ranking.</div>`;
+  }
+}
+
+function toggleLeaderboardPanel() {
+  if (!leaderboardPanel) return;
+  leaderboardOpen = !leaderboardOpen;
+  leaderboardPanel.classList.toggle("hidden", !leaderboardOpen);
+  if (leaderboardOpen) {
+    loadLeaderboard();
+  }
+  syncCommandDock();
+}
+
 function cancelRuneAim() {
   if (!activeRuneAim && !pendingRuneCast) return;
   activeRuneAim = null;
@@ -891,6 +964,8 @@ function closeTopGamePanel() {
   if (!settingsPanel.classList.contains("hidden")) return settingsPanel.classList.add("hidden");
   if (!corpsePanel.classList.contains("hidden")) { closeCorpsePanel(); return; }
   if (templePanel && !templePanel.classList.contains("hidden")) { templeOpen = false; activeTempleNpcId = ""; templePanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (depotPanel && !depotPanel.classList.contains("hidden")) { depotOpen = false; depotPanel.classList.add("hidden"); syncCommandDock(); return; }
+  if (leaderboardPanel && !leaderboardPanel.classList.contains("hidden")) { leaderboardOpen = false; leaderboardPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!inventoryPanel.classList.contains("hidden")) { inventoryOpen = false; inventoryPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!progressPanel.classList.contains("hidden")) { progressOpen = false; progressPanel.classList.add("hidden"); syncCommandDock(); return; }
   if (!questsPanel.classList.contains("hidden")) { questsOpen = false; questsPanel.classList.add("hidden"); syncCommandDock(); return; }
@@ -906,7 +981,9 @@ commandDock.addEventListener("click", (event) => {
   if (command === "progress") toggleProgressPanel();
   if (command === "quests") toggleQuestsPanel();
   if (command === "shop") toggleShopPanel();
+  if (command === "depot") toggleDepotPanel();
   if (command === "temple") toggleTemplePanel();
+  if (command === "leaderboard") toggleLeaderboardPanel();
   if (command === "skills") toggleSkillsPanel();
   if (command === "battle") toggleBattlePanel();
   if (command === "bot") toggleBot();
@@ -1227,6 +1304,7 @@ function applyWorldState(payload) {
   renderQuests();
   renderShop();
   renderTemple();
+  renderDepot();
   renderTopBars();
   renderSkillsPanel();
   renderCorpsePanel();
@@ -1383,6 +1461,14 @@ window.addEventListener("keydown", (event) => {
   }
   if (key === "t") {
     toggleTemplePanel();
+    return;
+  }
+  if (key === "v") {
+    toggleDepotPanel();
+    return;
+  }
+  if (key === "l") {
+    toggleLeaderboardPanel();
     return;
   }
   if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
@@ -1559,6 +1645,17 @@ function resolveHoveredItem(target) {
       return { item, action };
     }
   }
+  const depotSlot = target.closest(".depot-slot[data-depot-uid], .depot-slot[data-bag-uid]");
+  if (depotSlot) {
+    if (depotSlot.dataset.depotUid) {
+      const item = (me.depot || []).find((entry) => (entry.uid || entry.id) === depotSlot.dataset.depotUid);
+      if (item) return { item, action: "Clique para retirar para a mochila" };
+    }
+    if (depotSlot.dataset.bagUid) {
+      const item = (me.inventory || []).find((entry) => (entry.uid || entry.id) === depotSlot.dataset.bagUid);
+      if (item) return { item, action: "Clique para guardar no Baú Seguro" };
+    }
+  }
   const equipSlot = target.closest(".equip-slot[data-slot], .equipment-chip[data-slot]");
   if (equipSlot) {
     const slotKey = equipSlot.dataset.slot;
@@ -1716,15 +1813,39 @@ shopTabs?.addEventListener("click", (event) => {
 });
 
 shopList?.addEventListener("click", (event) => {
+  const sellAllButton = event.target.closest("button[data-sell-all-loot]");
   const buyButton = event.target.closest("button[data-buy-item]");
   const sellButton = event.target.closest("button[data-sell-item]");
   if (!me) return;
+  if (sellAllButton) {
+    lastInventorySignature = "";
+    send({ type: "sellAllLoot" });
+    return;
+  }
   if (buyButton) {
     lastInventorySignature = "";
     send({ type: "buyItem", npcId: activeShopNpcId, itemId: buyButton.dataset.buyItem });
     return;
   }
   if (sellButton) { lastInventorySignature = ""; send({ type: "sellItem", itemUid: sellButton.dataset.sellItem }); }
+});
+
+depotGrid?.addEventListener("click", (event) => {
+  const slot = event.target.closest("[data-depot-uid]");
+  if (!slot || !me) return;
+  lastInventorySignature = "";
+  send({ type: "depotWithdraw", itemUid: slot.dataset.depotUid });
+});
+
+depotBagGrid?.addEventListener("click", (event) => {
+  const slot = event.target.closest("[data-bag-uid]");
+  if (!slot || !me) return;
+  lastInventorySignature = "";
+  send({ type: "depotDeposit", itemUid: slot.dataset.bagUid });
+});
+
+refreshLeaderboardButton?.addEventListener("click", () => {
+  loadLeaderboard();
 });
 
 templePanel?.addEventListener("click", (event) => {
@@ -2930,8 +3051,13 @@ function renderShop() {
   shopTitle.textContent = `${npc.name} · ${npc.role}`;
   if (activeShopTab === "sell") {
     const sellable = (me.inventory || []).filter((item) => Number(item.sellValue || 0) > 0);
+    const quickLoot = sellable.filter((item) => !item.usable && item.kind !== "equipamento" && item.kind !== "runa");
+    const quickTotal = quickLoot.reduce((sum, item) => sum + Number(item.sellValue || 0) * Math.max(1, Number(item.qty || 1)), 0);
+    const quickButtonHtml = quickLoot.length
+      ? `<button type="button" class="sell-all-loot-btn" data-sell-all-loot="1">💰 Vender todos os loots (${quickLoot.length}) · +${quickTotal} ouro</button>`
+      : "";
     shopList.innerHTML = sellable.length
-      ? sellable.map((item) => renderShopItem(item, "sell")).join("")
+      ? `${quickButtonHtml}${sellable.map((item) => renderShopItem(item, "sell")).join("")}`
       : `<div class="shop-empty">Sua mochila não tem itens vendáveis.</div>`;
     return;
   }
@@ -2998,6 +3124,42 @@ function renderTemple() {
 
   if (templeList) {
     templeList.innerHTML = `${allButtonHtml}${rowsHtml}`;
+  }
+}
+
+function renderDepot() {
+  if (!me || !depotPanel || depotPanel.classList.contains("hidden")) return;
+  const depotItems = Array.isArray(me.depot) ? me.depot : [];
+  const depotLimit = Number(me.depotLimit || 60);
+  const bagItems = Array.isArray(me.inventory) ? me.inventory : [];
+  if (depotSlotsLabel) {
+    depotSlotsLabel.textContent = `${depotItems.length}/${depotLimit}`;
+  }
+  if (depotStatusEl) {
+    depotStatusEl.textContent = me.inSafeArea
+      ? "Você está em área segura da cidade. Clique para guardar ou retirar itens (salvo no servidor)."
+      : "⚠️ Entre na área segura de uma cidade (Vila Lunar, Santuário ou Posto) para mover itens do Baú.";
+  }
+  const disabledAttr = me.inSafeArea ? "" : " disabled";
+  if (depotGrid) {
+    depotGrid.innerHTML = depotItems.length
+      ? depotItems.map((item) => {
+          const uid = escapeHtml(item.uid || item.id);
+          const icon = globalThis.ASTERIA_ITEMS?.markup(item, "equipment-atlas-icon") || escapeHtml(item.icon || "📦");
+          const qty = Number(item.qty || 1) > 1 ? `<span class="depot-qty">x${Number(item.qty)}</span>` : "";
+          return `<button type="button" class="depot-slot" data-depot-uid="${uid}"${disabledAttr} title="${escapeHtml(item.name)}">${icon}${qty}</button>`;
+        }).join("")
+      : `<div class="shop-empty" style="grid-column:1/-1">Seu Baú Seguro está vazio.</div>`;
+  }
+  if (depotBagGrid) {
+    depotBagGrid.innerHTML = bagItems.length
+      ? bagItems.map((item) => {
+          const uid = escapeHtml(item.uid || item.id);
+          const icon = globalThis.ASTERIA_ITEMS?.markup(item, "equipment-atlas-icon") || escapeHtml(item.icon || "🎒");
+          const qty = Number(item.qty || 1) > 1 ? `<span class="depot-qty">x${Number(item.qty)}</span>` : "";
+          return `<button type="button" class="depot-slot" data-bag-uid="${uid}"${disabledAttr} title="${escapeHtml(item.name)}">${icon}${qty}</button>`;
+        }).join("")
+      : `<div class="shop-empty" style="grid-column:1/-1">Sua mochila está vazia.</div>`;
   }
 }
 
