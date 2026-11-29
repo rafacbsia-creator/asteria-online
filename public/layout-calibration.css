@@ -13,6 +13,11 @@ body.game-active #game-shell {
   overflow: hidden !important;
 }
 
+#game-shell::after {
+  display: none !important;
+  content: none !important;
+}
+
 body.game-active #game {
   position: absolute !important;
   top: 38px !important;
@@ -20,6 +25,8 @@ body.game-active #game {
   width: calc(100vw - var(--side-width) - 22px) !important;
   height: calc(100vh - 232px) !important;
   cursor: crosshair;
+  border: 2px solid #182021 !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06) !important;
 }
 
 /* --------------------------------------------------------------------------
@@ -28,9 +35,9 @@ body.game-active #game {
 body.game-active #top-bars {
   position: absolute !important;
   top: 8px !important;
-  left: calc((100vw - var(--side-width) - 22px) / 2 + 8px) !important;
-  transform: translateX(-50%) !important;
-  width: min(520px, calc(100vw - var(--side-width) - 340px)) !important;
+  left: 8px !important;
+  transform: none !important;
+  width: min(420px, calc(100vw - var(--side-width) - 430px)) !important;
   height: 24px !important;
   display: grid !important;
   grid-template-columns: 1fr 1fr !important;

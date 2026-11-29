@@ -142,9 +142,16 @@ let activeChatChannel = "all";
 let transportMode = "ws";
 let httpPollTimer = null;
 let httpPollInFlight = false;
+let httpInputInFlight = false;
+let queuedHttpInput = null;
+let httpActionInFlight = false;
+const httpActionQueue = [];
+let lastAppliedServerNow = 0;
 let lastSentDx = 0;
 let lastSentDy = 0;
 let lastInputSentAt = 0;
+let lastCombatChaseSentAt = 0;
+let combatWasChasing = false;
 const pendingMessages = [];
 const settings = { showSafeArea: true, showHud: true, showChat: true, showBars: true, showSkillbar: true, showSkillsPanel: false, showNames: true, showBattleList: true };
 function isAuthScreenOpen() {
@@ -645,6 +652,11 @@ function disconnectFromWorld() {
     httpPollTimer = null;
   }
   httpPollInFlight = false;
+  httpInputInFlight = false;
+  queuedHttpInput = null;
+  httpActionInFlight = false;
+  httpActionQueue.length = 0;
+  lastAppliedServerNow = 0;
   pendingMessages.length = 0;
   lastSentDx = 0;
   lastSentDy = 0;
@@ -1051,10 +1063,10 @@ async function pollWorldStateHttp() {
   }
 }
 
-async function sendHttpAction(payload) {
+async function postHttpPayload(payload) {
   try {
     const token = await accessToken();
-    if (!token) return;
+    if (!token || !me) return;
     const res = await fetch("/api/action", {
       method: "POST",
       headers: {
@@ -1077,6 +1089,45 @@ async function sendHttpAction(payload) {
   } catch (err) {
     console.warn("[Asteria] Falha no comando HTTP:", err);
   }
+}
+
+async function pumpHttpInput() {
+  if (httpInputInFlight || !queuedHttpInput || !me) return;
+  httpInputInFlight = true;
+  try {
+    while (queuedHttpInput && me) {
+      const next = queuedHttpInput;
+      queuedHttpInput = null;
+      await postHttpPayload(next);
+    }
+  } finally {
+    httpInputInFlight = false;
+  }
+}
+
+async function pumpHttpActions() {
+  if (httpActionInFlight || !httpActionQueue.length || !me) return;
+  httpActionInFlight = true;
+  try {
+    while (httpActionQueue.length && me) {
+      const next = httpActionQueue.shift();
+      await postHttpPayload(next);
+    }
+  } finally {
+    httpActionInFlight = false;
+  }
+}
+
+function sendHttpAction(payload) {
+  if (payload.type === "input") {
+    queuedHttpInput = payload;
+    pumpHttpInput();
+    return;
+  }
+  if (httpActionQueue.length < 30) {
+    httpActionQueue.push(payload);
+  }
+  pumpHttpActions();
 }
 
 function scheduleReconnect(reason = "Conexão instável") {
@@ -1154,6 +1205,9 @@ async function connectSocket(isReconnect = false) {
 
 function applyWorldState(payload) {
   if (!payload) return;
+  const serverNow = Number(payload.now || 0);
+  if (serverNow && serverNow < lastAppliedServerNow) return;
+  if (serverNow) lastAppliedServerNow = serverNow;
   state = payload;
   if (payload.world) world = payload.world;
   const current = state.players?.find((player) => player.id === me?.id);
@@ -2012,7 +2066,7 @@ function sendInput() {
     pendingMouseSkill = null;
     pendingRuneCast = null;
     if (transportMode === "http") {
-      if (dx === lastSentDx && dy === lastSentDy && now - lastInputSentAt < 160) {
+      if (dx === lastSentDx && dy === lastSentDy && now - lastInputSentAt < 105) {
         return;
       }
       lastSentDx = dx;
@@ -2080,7 +2134,7 @@ function sendInput() {
   const moveDx = (clickDestination.x - me.x) / distance;
   const moveDy = (clickDestination.y - me.y) / distance;
   if (transportMode === "http") {
-    if (now - lastInputSentAt < 160) return;
+    if (now - lastInputSentAt < 105) return;
     lastInputSentAt = now;
     lastSentDx = moveDx;
     lastSentDy = moveDy;
@@ -3199,11 +3253,11 @@ function drawWorld() {
     drawPaths();
     drawCobbleCamp();
     drawGrid(width, height);
-    drawSafeArea();
     drawMouseDestination();
     drawPortals();
     drawRockBorders();
     drawCitadelWalls();
+    drawSafeArea();
     const isNearRoadFn = typeof window.ASTERIA_IS_NEAR_ROAD === "function" ? window.ASTERIA_IS_NEAR_ROAD : null;
     const sortedDecor = [
       ...decor.filter((item) => !isNearRoadFn || !isNearRoadFn(item.x, item.y, 62)),
@@ -3729,7 +3783,7 @@ function drawLandmarks() {
 function drawSafeArea() {
   const area = activeSettlement();
   if (!area || !settings.showSafeArea) return;
-  const p = toScreen({ x: area.x - (area.width || 780) / 2 + 110, y: area.y - (area.height || 460) / 2 + 32 });
+  const p = toScreen({ x: area.x - (area.width || 780) / 2 + 128, y: area.y - (area.height || 510) / 2 + 52 });
   const label = `ZONA NEUTRA · ${String(area.name || "CIDADE").toUpperCase()}`;
   ctx.font = "900 11px Verdana, sans-serif";
   ctx.textAlign = "center";
@@ -5155,7 +5209,13 @@ function processCC() {
 function processCombatTarget() {
   if (botActive || ccAtivo) return;
   const target = getActiveTarget();
-  if (!target) return;
+  if (!target) {
+    if (combatWasChasing) {
+      combatWasChasing = false;
+      send({ type: "input", dx: 0, dy: 0 });
+    }
+    return;
+  }
 
   const now = Date.now();
   const isRanged = me.className === "Patrulheiro" || me.className === "Arcanista";
@@ -5165,13 +5225,18 @@ function processCombatTarget() {
   const { dx, dy } = movementVector();
   if (!dx && !dy && !clickDestination) {
     if (dist > attackRange) {
-      send({
-        type: "input",
-        dx: (target.x - me.x) / dist,
-        dy: (target.y - me.y) / dist,
-        destination: { x: target.x, y: target.y },
-      });
-    } else {
+      if (now - lastCombatChaseSentAt >= 100) {
+        lastCombatChaseSentAt = now;
+        combatWasChasing = true;
+        send({
+          type: "input",
+          dx: (target.x - me.x) / dist,
+          dy: (target.y - me.y) / dist,
+          destination: { x: target.x, y: target.y },
+        });
+      }
+    } else if (combatWasChasing) {
+      combatWasChasing = false;
       send({ type: "input", dx: 0, dy: 0 });
     }
   }

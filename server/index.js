@@ -2717,6 +2717,15 @@ const server = http.createServer(async (req, res) => {
         const playerId = body.id || url.searchParams.get("id");
         const player = ownedPlayer(playerId, user.id);
         handleCommand(player, body);
+        if (body.type === "input" && player.movementIntent) {
+          const stepNow = Date.now();
+          const lastStep = Number(player.lastActionStepAt || lastMovementTick || stepNow - 55);
+          const delta = Math.min(100, Math.max(0, stepNow - lastStep));
+          if (delta >= 12) {
+            advanceMovement(player, delta, stepNow, WORLD, collidesWithCitadelWall);
+            player.lastActionStepAt = stepNow;
+          }
+        }
         return sendJson(res, 200, { ok: true, state: statePayload(player.id, user.id) });
       }
       if (req.method === "POST" && pathname === "/api/input") {
