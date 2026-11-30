@@ -7,49 +7,68 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/styles.css?v=2" />
     <link rel="stylesheet" href="/ui-system.css?v=2" />
-    <link rel="stylesheet" href="/layout-calibration.css?v=18" />
+    <link rel="stylesheet" href="/layout-calibration.css?v=19" />
   </head>
   <body>
     <main id="game-shell">
       <div id="ambient-glow"></div>
-      <section id="login-panel" class="panel auth-panel">
-        <div class="login-card-top">
-          <div class="login-mark" aria-hidden="true">A</div>
-          <div>
-            <p class="eyebrow">Asteria Online</p>
-            <h1>Entrar no jogo</h1>
+      <section id="login-panel" class="panel auth-panel login-portal">
+        <div class="login-hero-col">
+          <div class="login-hero-top">
+            <div class="login-mark" aria-hidden="true">A</div>
+            <div>
+              <p class="eyebrow">MMORPG Web · Edição Online</p>
+              <h1 class="login-brand-title">Asteria Online</h1>
+            </div>
+          </div>
+          <p class="login-hero-lead">Explore 6 andares sombrios, domine runas clássicas, invoque Bosses regionais e negocie no Market global direto do navegador.</p>
+          <div class="login-feature-grid">
+            <div class="login-feature-pill"><strong>⚔️ 4 Classes &amp; Runas</strong><span>Combate tático e Magic Wall</span></div>
+            <div class="login-feature-pill"><strong>👹 Tasks &amp; Bosses</strong><span>6 andares com loot garantido</span></div>
+            <div class="login-feature-pill"><strong>🔨 Forja +1 até +9</strong><span>Evolua sem quebrar o item</span></div>
+            <div class="login-feature-pill"><strong>🏪 Market &amp; Grupo</strong><span>Economia online e XP co-op</span></div>
+          </div>
+          <div class="login-server-pill">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span>Servidor Online · Brasil · Progresso salvo na nuvem</span>
           </div>
         </div>
 
-        <p class="intro">Entre com sua conta local para continuar personagens, conquistas, inventário, equipamentos e evolução.</p>
+        <div class="login-auth-col">
+          <div class="login-auth-header">
+            <p class="eyebrow">Portal do Aventureiro</p>
+            <h2>Acesse sua conta</h2>
+            <p class="intro">Entre para continuar seus heróis, baú seguro, conquistas e equipamentos.</p>
+          </div>
 
-        <div class="login-form-box">
-          <label class="login-field" for="account-input">
-            <span class="login-field-title">Conta</span>
-            <span class="login-input-wrap">
-              <span class="login-input-icon" aria-hidden="true">👤</span>
-              <input id="account-input" type="text" minlength="3" maxlength="32" placeholder="Seu usuário" autocomplete="username" />
-            </span>
-          </label>
-          <label class="login-field" for="password-input">
-            <span class="login-field-title">Senha</span>
-            <span class="login-input-wrap">
-              <span class="login-input-icon" aria-hidden="true">🔒</span>
-              <input id="password-input" type="password" minlength="6" maxlength="72" placeholder="Sua senha" autocomplete="current-password" />
-            </span>
-          </label>
-        </div>
+          <div class="login-form-box">
+            <label class="login-field" for="account-input">
+              <span class="login-field-title">Usuário</span>
+              <span class="login-input-wrap">
+                <span class="login-input-icon" aria-hidden="true">👤</span>
+                <input id="account-input" type="text" minlength="3" maxlength="32" placeholder="Digite seu usuário" autocomplete="username" />
+              </span>
+            </label>
+            <label class="login-field" for="password-input">
+              <span class="login-field-title">Senha</span>
+              <span class="login-input-wrap">
+                <span class="login-input-icon" aria-hidden="true">🔒</span>
+                <input id="password-input" type="password" minlength="6" maxlength="72" placeholder="Digite sua senha" autocomplete="current-password" />
+              </span>
+            </label>
+          </div>
 
-        <p id="login-message" class="login-message" aria-live="polite"></p>
+          <p id="login-message" class="login-message" aria-live="polite"></p>
 
-        <div class="button-row login-actions">
-          <button id="login-button">Entrar</button>
-          <button id="signup-button" class="ghost-button" type="button">Criar conta</button>
-        </div>
+          <div class="button-row login-actions">
+            <button id="login-button">Entrar em Asteria</button>
+            <button id="signup-button" class="ghost-button" type="button">Criar nova conta</button>
+          </div>
 
-        <div class="login-footer-note">
-          <span>Status: servidor online</span>
-          <span>Senha protegida por hash e progresso salvo</span>
+          <div class="login-footer-note">
+            <span>🔒 Senha protegida com hash</span>
+            <span>🌐 100% Web · Sem download</span>
+          </div>
         </div>
       </section>
 
