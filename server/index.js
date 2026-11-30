@@ -949,6 +949,7 @@ function publicPlayer(player) {
     floor: player.floor || 1,
     rescueAvailableAt: player.rescueAvailableAt || 0,
     inventory: player.inventory.map((item) => ({ ...item, sellValue: itemSellValue(item) })),
+    inventoryLimit: 48,
     depot: (player.depot || []).map((item) => ({ ...item, sellValue: itemSellValue(item) })),
     depotLimit: 60,
     equipment: player.equipment || {},
@@ -1116,7 +1117,7 @@ function addItem(player, item, qty = null) {
       return existing;
     }
   }
-  if (player.inventory.length >= 24) return null;
+  if (player.inventory.length >= 48) return null;
   const entry = { ...item, uid: crypto.randomUUID(), qty: addQty };
   player.inventory.push(entry);
   return entry;
@@ -1252,7 +1253,7 @@ function lootCorpse(player, corpseId, takeAll = false, itemUid = null, lootGold 
 
   if (takeAll) {
     for (const item of [...corpse.items]) {
-      if ((player.inventory || []).length >= 24) {
+      if ((player.inventory || []).length >= 48) {
         addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia" });
         break;
       }
@@ -1270,7 +1271,7 @@ function lootCorpse(player, corpseId, takeAll = false, itemUid = null, lootGold 
   } else if (itemUid) {
     const item = corpse.items.find((i) => i.uid === itemUid);
     if (item) {
-      if ((player.inventory || []).length >= 24) {
+      if ((player.inventory || []).length >= 48) {
         addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia" });
       } else {
         const added = addItem(player, item);
@@ -1779,8 +1780,9 @@ function sellInventoryItem(player, itemUid) {
 function isQuickSellLoot(item) {
   if (!item) return false;
   if (item.kind === "equipamento" || item.slot || item.equipSlot) return false;
-  if (item.usable || item.runeType || item.id === "blank-rune" || item.refineBonus) return false;
-  return item.kind === "material" || item.kind === "loot" || item.kind === "tesouro" || item.category === "loot" || !item.usable;
+  if (item.kind === "consumível" || item.kind === "consumivel" || item.kind === "runa" || item.kind === "refinação") return false;
+  if (item.runeType || item.id === "blank-rune" || item.id === "rune-shard") return false;
+  return item.kind === "troféu" || item.kind === "material" || item.kind === "loot" || item.kind === "tesouro" || item.category === "loot" || !item.usable;
 }
 
 function sellAllLoot(player) {
@@ -1852,7 +1854,7 @@ function depotWithdrawItem(player, itemUid) {
   if (existing) {
     existing.qty = Number(existing.qty || 1) + Number(item.qty || 1);
   } else {
-    if ((player.inventory || []).length >= 24) {
+    if ((player.inventory || []).length >= 48) {
       addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia (24/24)" });
       return false;
     }
@@ -1970,7 +1972,7 @@ function conjureRune(player, query) {
   }
   const hasStack = player.inventory.some((entry) => entry.id === spell.runeId);
   const freesBlankSlot = Number(blank.qty || 1) <= 1;
-  if (!hasStack && !freesBlankSlot && player.inventory.length >= 24) {
+  if (!hasStack && !freesBlankSlot && player.inventory.length >= 48) {
     addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia" });
     return false;
   }
@@ -3221,7 +3223,7 @@ const server = http.createServer(async (req, res) => {
         if (!listing) return sendJson(res, 404, { error: "Este anúncio já foi vendido ou cancelado." });
         if (listing.sellerUserId === user.id) return sendJson(res, 400, { error: "Você não pode comprar o próprio anúncio. Use Cancelar." });
         if (Number(player.gold || 0) < Number(listing.price || 0)) return sendJson(res, 400, { error: "Ouro insuficiente." });
-        if ((player.inventory || []).length >= 24) return sendJson(res, 400, { error: "Mochila cheia (24/24). Libere espaço antes de comprar." });
+        if ((player.inventory || []).length >= 48) return sendJson(res, 400, { error: "Mochila cheia (48/48). Libere espaço antes de comprar." });
         if (typeof database.deleteMarketListing === "function") {
           const del = await database.deleteMarketListing(listingId);
           if (!del?.deleted) {
@@ -3274,7 +3276,7 @@ const server = http.createServer(async (req, res) => {
         const listing = marketStore[listingId];
         if (!listing) return sendJson(res, 404, { error: "Anúncio não encontrado." });
         if (listing.sellerUserId !== user.id) return sendJson(res, 403, { error: "Este anúncio pertence a outro jogador." });
-        if ((player.inventory || []).length >= 24) return sendJson(res, 400, { error: "Mochila cheia (24/24). Libere espaço para recolher o item." });
+        if ((player.inventory || []).length >= 48) return sendJson(res, 400, { error: "Mochila cheia (48/48). Libere espaço para recolher o item." });
         if (typeof database.deleteMarketListing === "function") {
           const del = await database.deleteMarketListing(listingId);
           if (!del?.deleted) {

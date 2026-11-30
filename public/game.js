@@ -50,6 +50,8 @@ const chatChannelTitle = document.querySelector("#chat-channel-title");
 const chatTabs = document.querySelector(".console-tabs");
 const inventoryPanel = document.querySelector("#inventory");
 const inventoryGrid = document.querySelector("#inventory-grid");
+const inventorySlotsLabel = document.querySelector("#inventory-slots-label");
+const inventoryQuickSellBtn = document.querySelector("#inventory-quick-sell-btn");
 const inventoryGold = document.querySelector("#inventory-gold");
 const skillbar = document.querySelector("#skillbar");
 const deathPanel = document.querySelector("#death-panel");
@@ -1759,8 +1761,8 @@ function resolveHoveredItem(target) {
     const item = (me.inventory || []).find((entry) => (entry.uid || entry.id) === uid);
     if (item) {
       const action = item.usable || item.kind === "equipamento"
-        ? "Clique para usar/equipar · Botão direito: vender ou descartar"
-        : "Item de coleta · Botão direito: vender ou descartar";
+        ? "Clique: usar/equipar · Shift+Clique: vender rápido · Dir.: menu"
+        : "Shift+Clique: vender rápido · Botão direito: vender ou descartar";
       return { item, action };
     }
   }
@@ -1856,12 +1858,23 @@ function openItemContextMenu(item, clientX, clientY) {
   itemContextMenu.style.top = `${Math.max(8, Math.min(window.innerHeight - menuHeight - 8, clientY))}px`;
 }
 
+inventoryQuickSellBtn?.addEventListener("click", () => {
+  if (!me || inventoryQuickSellBtn.disabled) return;
+  lastInventorySignature = "";
+  send({ type: "sellAllLoot" });
+});
+
 inventoryGrid.addEventListener("click", (event) => {
   const slot = event.target.closest(".item-slot[data-uid]");
   if (!slot || !me) return;
   hideItemHoverTooltip();
   const item = (me.inventory || []).find((entry) => (entry.uid || entry.id) === slot.dataset.uid);
   if (!item) return;
+  if (event.shiftKey) {
+    lastInventorySignature = "";
+    send({ type: "sellItem", itemUid: slot.dataset.uid });
+    return;
+  }
   if (item.id === "blank-rune") {
     openItemContextMenu(item, event.clientX, event.clientY);
     return;
@@ -3371,7 +3384,7 @@ function renderShop() {
   shopTitle.textContent = `${npc.name} · ${npc.role}`;
   if (activeShopTab === "sell") {
     const sellable = (me.inventory || []).filter((item) => Number(item.sellValue || 0) > 0);
-    const quickLoot = sellable.filter((item) => !item.usable && item.kind !== "equipamento" && item.kind !== "runa");
+    const quickLoot = sellable.filter((item) => isClientQuickSellLoot(item));
     const quickTotal = quickLoot.reduce((sum, item) => sum + Number(item.sellValue || 0) * Math.max(1, Number(item.qty || 1)), 0);
     const quickButtonHtml = quickLoot.length
       ? `<button type="button" class="sell-all-loot-btn" data-sell-all-loot="1">💰 Vender todos os loots (${quickLoot.length}) · +${quickTotal} ouro</button>`
@@ -3738,15 +3751,32 @@ function inventorySignature() {
   return `${me.gold || 0}::${items}::${equipment}`;
 }
 
+function isClientQuickSellLoot(item) {
+  if (!item) return false;
+  if (item.kind === "equipamento" || item.slot || item.equipSlot) return false;
+  if (item.kind === "consumível" || item.kind === "consumivel" || item.kind === "runa" || item.kind === "refinação") return false;
+  if (item.runeType || item.id === "blank-rune" || item.id === "rune-shard") return false;
+  return item.kind === "troféu" || item.kind === "material" || item.kind === "loot" || item.kind === "tesouro" || item.category === "loot" || !item.usable;
+}
+
 function renderInventory(force = false) {
   if (!me || inventoryPanel.classList.contains("hidden")) return;
   const signature = inventorySignature();
   if (!force && signature === lastInventorySignature) return;
   lastInventorySignature = signature;
   const items = me.inventory || [];
+  const invLimit = Number(me.inventoryLimit || 48);
   inventoryGold.textContent = me.gold || 0;
+  if (inventorySlotsLabel) inventorySlotsLabel.textContent = `${items.length}/${invLimit}`;
+  if (inventoryQuickSellBtn) {
+    const quickLoot = items.filter((it) => isClientQuickSellLoot(it));
+    const totalQty = quickLoot.reduce((sum, it) => sum + Math.max(1, Number(it.qty || 1)), 0);
+    const totalGold = quickLoot.reduce((sum, it) => sum + Number(it.sellValue || 0) * Math.max(1, Number(it.qty || 1)), 0);
+    inventoryQuickSellBtn.disabled = totalQty === 0;
+    inventoryQuickSellBtn.textContent = totalQty > 0 ? `💰 Vender loots (${totalQty}) · +${totalGold}g` : "💰 Sem loots p/ vender";
+  }
   renderEquipmentSlots();
-  inventoryGrid.innerHTML = Array.from({ length: 24 }, (_, index) => {
+  inventoryGrid.innerHTML = Array.from({ length: invLimit }, (_, index) => {
     const item = items[index];
     if (!item) return `<div class="item-slot"></div>`;
     const effects = [
@@ -3826,7 +3856,7 @@ function renderSkillsPanel() {
     ${statRow("Mana", `${me.mana || 0}/${me.maxMana || 0}`, ((me.mana || 0) / (me.maxMana || 1)) * 100)}
     ${statRow("Defesa", me.defense ?? (me.proficiencies?.defense?.level || 1))}
     ${statRow("Gold", me.gold)}
-    ${statRow("Slots da mochila", `${(me.inventory || []).length}/24`)}
+    ${statRow("Slots da mochila", `${(me.inventory || []).length}/${Number(me.inventoryLimit || 48)}`)}
     ${statRow("Speed", me.conditions?.some((c) => c.id === "speed") ? "Rápido" : "Normal")}
     ${statRow("Pontos de maestria", me.talentPoints || 0)}
     <div class="skill-points-summary"><strong>${me.talentPoints || 0}</strong><span>pontos disponíveis</span></div>
@@ -5795,7 +5825,7 @@ function updateBot() {
     if (until <= now) botIgnoredCorpses.delete(cid);
   }
   const invList = me.inventory || [];
-  const invLimit = Number(me.inventoryLimit || 24);
+  const invLimit = Number(me.inventoryLimit || 48);
   const bagFull = invList.length >= invLimit;
   const canTakeItem = (it) => {
     if (!it) return false;

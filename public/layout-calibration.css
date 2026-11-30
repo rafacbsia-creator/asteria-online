@@ -1379,23 +1379,64 @@ body.game-active .panel:not(.auth-panel) .panel-header h2,
 
 #inventory-grid {
   display: grid !important;
-  grid-template-columns: repeat(5, 1fr) !important;
-  gap: 3px !important;
+  grid-template-columns: repeat(8, 1fr) !important;
+  gap: 2px !important;
   margin-top: 3px !important;
 }
 
 .item-slot {
   width: 100% !important;
-  height: 36px !important;
-  min-height: 36px !important;
-  padding: 2px !important;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 1px !important;
   position: relative !important;
   display: grid !important;
   place-items: center !important;
 }
 
+.item-slot .item-name {
+  display: none !important;
+}
+
 .item-slot .item-icon {
-  font-size: 15px !important;
+  font-size: 13px !important;
+}
+
+.inventory-quick-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  margin: 4px 0 3px !important;
+}
+
+.inventory-slots-label {
+  font-size: 9.5px !important;
+  font-weight: 700 !important;
+  color: #b7c2bc !important;
+  white-space: nowrap !important;
+}
+
+.inventory-quick-sell-btn {
+  flex: 1 1 auto !important;
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 7px !important;
+  font-size: 9.5px !important;
+  font-weight: 800 !important;
+  color: #19140a !important;
+  background: linear-gradient(180deg, #f5d67e, #bf8827) !important;
+  border: 1px solid #5a3f12 !important;
+  border-radius: 2px !important;
+  cursor: pointer !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.inventory-quick-sell-btn:disabled {
+  opacity: 0.45 !important;
+  cursor: not-allowed !important;
 }
 
 .item-slot .item-qty {
