@@ -2666,16 +2666,31 @@ body:not(.game-active) #game-shell {
     linear-gradient(160deg, #070b0f 0%, #0d1419 52%, #090d11 100%) !important;
 }
 
-#login-panel.auth-panel.login-portal {
+body:has(#login-panel:not(.hidden)) #login-panel.auth-panel.login-portal {
   display: grid !important;
   grid-template-columns: 1.15fr 0.95fr !important;
+  align-items: stretch !important;
   width: min(860px, calc(100vw - 32px)) !important;
-  max-height: min(560px, calc(100vh - 28px)) !important;
+  max-width: calc(100vw - 32px) !important;
+  max-height: calc(100vh - 28px) !important;
   border: 1px solid rgba(214, 179, 93, 0.38) !important;
   border-radius: 10px !important;
-  overflow: hidden !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
   background: linear-gradient(145deg, rgba(16, 22, 27, 0.96), rgba(10, 14, 18, 0.98)) !important;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.04) inset !important;
+}
+
+body:has(#login-panel:not(.hidden)) #login-panel.login-portal .login-form-box,
+body:has(#login-panel:not(.hidden)) #login-panel.login-portal .login-actions,
+body:has(#login-panel:not(.hidden)) #login-panel.login-portal .intro {
+  padding: 0 !important;
+  margin: 0 !important;
+  text-align: left !important;
+}
+
+body:has(#login-panel:not(.hidden)) #login-panel.login-portal .eyebrow {
+  text-align: left !important;
 }
 
 #login-panel.auth-panel.login-portal::before {
@@ -2869,7 +2884,7 @@ body:not(.game-active) #game-shell {
 }
 
 @media (max-width: 760px) {
-  #login-panel.auth-panel.login-portal {
+  body:has(#login-panel:not(.hidden)) #login-panel.auth-panel.login-portal {
     grid-template-columns: 1fr !important;
     width: min(440px, calc(100vw - 24px)) !important;
     max-height: calc(100vh - 24px) !important;
