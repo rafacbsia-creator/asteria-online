@@ -894,9 +894,8 @@ function toggleDepotPanel() {
   depotOpen = !depotOpen;
   depotPanel.classList.toggle("hidden", !depotOpen);
   if (depotOpen) {
-    renderDepot();
-  renderForge();
-  renderParty();
+    lastDepotSignature = "";
+    renderDepot(true);
   }
   syncCommandDock();
 }
@@ -906,7 +905,8 @@ function toggleForgePanel() {
   forgeOpen = !forgeOpen;
   forgePanel.classList.toggle("hidden", !forgeOpen);
   if (forgeOpen) {
-    renderForge();
+    lastForgeSignature = "";
+    renderForge(true);
   }
   syncCommandDock();
 }
@@ -1996,15 +1996,17 @@ shopList?.addEventListener("click", (event) => {
 
 depotGrid?.addEventListener("click", (event) => {
   const slot = event.target.closest("[data-depot-uid]");
-  if (!slot || !me) return;
+  if (!slot || slot.disabled || !me) return;
   lastInventorySignature = "";
+  lastDepotSignature = "";
   send({ type: "depotWithdraw", itemUid: slot.dataset.depotUid });
 });
 
 depotBagGrid?.addEventListener("click", (event) => {
   const slot = event.target.closest("[data-bag-uid]");
-  if (!slot || !me) return;
+  if (!slot || slot.disabled || !me) return;
   lastInventorySignature = "";
+  lastDepotSignature = "";
   send({ type: "depotDeposit", itemUid: slot.dataset.bagUid });
 });
 
@@ -2012,6 +2014,7 @@ forgeList?.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-forge-uid]");
   if (!button || button.disabled || !me) return;
   lastInventorySignature = "";
+  lastForgeSignature = "";
   send({ type: "forgeUpgrade", targetUid: button.dataset.forgeUid });
 });
 
@@ -3184,7 +3187,8 @@ function renderHud() {
   const rescueLabel = rescueLeft ? `Resgate disponível em ${rescueLeft}s` : "Resgate de emergência";
   const pvpLock = Number(me.pvpLockSeconds || 0);
   const pvpLabel = me.pvpEnabled ? (pvpLock ? `PvP ativo · ${pvpLock}s` : (me.inSafeArea ? "PvP armado · cidade protegida" : "Desativar PvP")) : "Ativar PvP";
-    const nextXp = Math.round(40 * Math.pow(1.15, (me.level || 1) - 1) + (me.level || 1) * 20);
+    const lvl = Math.max(1, Number(me.level || 1));
+    const nextXp = Number(me.xpToNext || Math.round(50 + (lvl - 1) * 45 + Math.pow(lvl - 1, 2) * 14));
     const xpPct = Math.min(100, Math.max(0, Math.round(((me.xp || 0) / nextXp) * 100)));
     heroCard.innerHTML = `
     <div class="hero-top">
@@ -3460,8 +3464,21 @@ function renderTemple() {
   }
 }
 
-function renderDepot() {
+let lastDepotSignature = "";
+let lastForgeSignature = "";
+
+function depotSignature() {
+  if (!me) return "";
+  const depotSig = (me.depot || []).map((i) => `${i.uid || i.id}:${i.qty || 1}:${i.refineLevel || 0}`).join("|");
+  const bagSig = (me.inventory || []).map((i) => `${i.uid || i.id}:${i.qty || 1}:${i.refineLevel || 0}`).join("|");
+  return `${me.inSafeArea ? 1 : 0}::${depotSig}::${bagSig}`;
+}
+
+function renderDepot(force = false) {
   if (!me || !depotPanel || depotPanel.classList.contains("hidden")) return;
+  const sig = depotSignature();
+  if (!force && sig === lastDepotSignature) return;
+  lastDepotSignature = sig;
   const depotItems = Array.isArray(me.depot) ? me.depot : [];
   const depotLimit = Number(me.depotLimit || 60);
   const bagItems = Array.isArray(me.inventory) ? me.inventory : [];
@@ -3502,8 +3519,18 @@ function countClientMaterial(itemId) {
     .reduce((sum, entry) => sum + Math.max(1, Number(entry.qty || 1)), 0);
 }
 
-function renderForge() {
+function forgeSignature() {
+  if (!me) return "";
+  const eqSig = Object.entries(me.equipment || {}).map(([s, i]) => `${s}:${i?.uid || ""}:${i?.refineLevel || 0}`).join("|");
+  const bagSig = (me.inventory || []).map((i) => `${i.uid || i.id}:${i.qty || 1}:${i.refineLevel || 0}`).join("|");
+  return `${me.inSafeArea ? 1 : 0}::${me.gold || 0}::${eqSig}::${bagSig}`;
+}
+
+function renderForge(force = false) {
   if (!me || !forgePanel || forgePanel.classList.contains("hidden")) return;
+  const sig = forgeSignature();
+  if (!force && sig === lastForgeSignature) return;
+  lastForgeSignature = sig;
   if (forgeGold) forgeGold.textContent = Number(me.gold || 0);
   const shardCount = countClientMaterial("rune-shard");
   const oriCount = countClientMaterial("oriharukon-dust");

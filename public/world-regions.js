@@ -4,8 +4,12 @@
     { ground: '#20392c', road: '#686043', names: ['Trilha das Raízes', 'Bosque das Teias', 'Refúgio dos Saqueadores'], kinds: ['wolf', 'spider', 'bandit', 'skeleton'], level: 8 },
     { ground: '#353430', road: '#66605a', names: ['Estrada das Cinzas', 'Ruínas Esquecidas', 'Santuário dos Ecos'], kinds: ['spider', 'bandit', 'wisp', 'cultist'], level: 16 },
     { ground: '#272637', road: '#58526b', names: ['Passagem Sombria', 'Jardim dos Espíritos', 'Câmara dos Guardiões'], kinds: ['bandit', 'wisp', 'golem', 'corrupted_knight'], level: 24 },
-    { ground: '#121b2d', road: '#29435c', names: ['Fissura de Ametista', 'Abismo de Quartzo', 'Santuário dos Espectros'], kinds: ['spider', 'crystal_scorpion', 'specter', 'corrupted_knight'], level: 35 },
-    { ground: '#281310', road: '#572218', names: ['Trilha do Magma', 'Cratera Vulcânica', 'Trono de Vulcanus'], kinds: ['golem', 'wisp', 'drake', 'demon_lord'], level: 48 },
+    { ground: '#121b2d', road: '#29435c', names: ['Fissura de Ametista', 'Abismo de Quartzo', 'Santuário dos Espectros'], kinds: ['spider', 'crystal_scorpion', 'specter', 'corrupted_knight'], level: 50 },
+    { ground: '#281310', road: '#572218', names: ['Trilha do Magma', 'Cratera Vulcânica', 'Trono de Vulcanus'], kinds: ['golem', 'wisp', 'drake', 'demon_lord'], level: 68 },
+    { ground: '#1c1528', road: '#412e59', names: ['Fenda de Obsidiana', 'Altar das Sombras', 'Covil do Abismo'], kinds: ['corrupted_knight', 'specter', 'drake', 'demon_lord'], level: 88 },
+    { ground: '#26211a', road: '#594b38', names: ['Desfiladeiro Titânico', 'Ruínas dos Colossos', 'Arena Ancestral'], kinds: ['golem', 'corrupted_knight', 'drake', 'demon_lord'], level: 110 },
+    { ground: '#10192b', road: '#233b63', names: ['Horizonte do Vazio', 'Labirinto Estelar', 'Núcleo Cósmico'], kinds: ['crystal_scorpion', 'specter', 'drake', 'demon_lord'], level: 135 },
+    { ground: '#240f19', road: '#5c1f38', names: ['Escadaria Astral', 'Salão dos Tiranos', 'Trono de Asterion'], kinds: ['specter', 'drake', 'demon_lord'], level: 165 },
   ];
   const regionKindsByFloor = [
     [['boar'], ['wolf'], ['boar', 'wolf', 'skeleton']],
@@ -14,6 +18,10 @@
     [['bandit', 'cultist'], ['wisp', 'golem'], ['golem', 'corrupted_knight']],
     [['spider', 'crystal_scorpion'], ['crystal_scorpion', 'specter'], ['specter', 'corrupted_knight']],
     [['golem', 'wisp'], ['drake', 'demon_lord'], ['drake', 'demon_lord']],
+    [['corrupted_knight', 'specter'], ['specter', 'drake'], ['drake', 'demon_lord']],
+    [['golem', 'corrupted_knight'], ['corrupted_knight', 'drake'], ['drake', 'demon_lord']],
+    [['crystal_scorpion', 'specter'], ['specter', 'demon_lord'], ['drake', 'demon_lord']],
+    [['specter', 'drake'], ['drake', 'demon_lord'], ['demon_lord']],
   ];
   function regions(floor) {
     const theme = themes[floor - 1] || themes[0];

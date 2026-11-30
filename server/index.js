@@ -89,22 +89,30 @@ const WORLD = {
     name: "Cidadela Lunar",
   },
   floors: [
-    { id: 1, name: "Andar 1 · Cidadela Lunar", danger: "Baixo", reqLevel: 1, spawn: { x: 1180, y: 840 }, portal: { x: 1180, y: 1160, targetFloor: 2, reqLevel: 8 }, returnPortal: null, settlement: { x: 1180, y: 840, width: 780, height: 510, name: "Cidadela Lunar", theme: "lunar" }, lore: "O refúgio dos Filhos da Lua sob a proteção dos muros ancestrais." },
-    { id: 2, name: "Andar 2 · Vila do Bosque", danger: "Médio", reqLevel: 8, spawn: { x: 1720, y: 1050 }, portal: { x: 1720, y: 1370, targetFloor: 3, reqLevel: 16 }, returnPortal: { x: 1720, y: 730, targetFloor: 1 }, settlement: { x: 1720, y: 1050, width: 780, height: 510, name: "Vila Raiz-Funda", theme: "forest" }, lore: "Árvores milenares cujas raízes sussurram avisos sobre o avanço da teia sombria." },
-    { id: 3, name: "Andar 3 · Fortaleza em Ruínas", danger: "Alto", reqLevel: 16, spawn: { x: 1040, y: 1260 }, portal: { x: 1040, y: 1580, targetFloor: 4, reqLevel: 24 }, returnPortal: { x: 1040, y: 940, targetFloor: 2 }, settlement: { x: 1040, y: 1260, width: 780, height: 510, name: "Bastião de Cinza", theme: "ruins" }, lore: "Vestígios de uma fortaleza que ruiu quando o fogo dos saqueadores consumiu a cidadela." },
-    { id: 4, name: "Andar 4 · Cripta Ancestral", danger: "Elite", reqLevel: 24, spawn: { x: 2060, y: 980 }, portal: { x: 2060, y: 1300, targetFloor: 5, reqLevel: 35 }, returnPortal: { x: 2060, y: 660, targetFloor: 3 }, settlement: { x: 2060, y: 980, width: 780, height: 510, name: "Santuário Ancestral", theme: "crypt" }, lore: "Mausoléu dos primeiros arcanistas de Asteria, guardado por golens petrificados." },
-    { id: 5, name: "Andar 5 · Cavernas de Cristal", danger: "Místico", reqLevel: 35, spawn: { x: 1240, y: 1420 }, portal: { x: 1240, y: 1740, targetFloor: 6, reqLevel: 48 }, returnPortal: { x: 1240, y: 1100, targetFloor: 4 }, settlement: { x: 1240, y: 1420, width: 780, height: 510, name: "Posto dos Cristais", theme: "crystal" }, lore: "Minas profundas irradiando luz de ametista onde espectros cósmicos vagueiam." },
-    { id: 6, name: "Andar 6 · Forja do Dragão", danger: "Extremo", reqLevel: 48, spawn: { x: 1980, y: 1100 }, portal: null, returnPortal: { x: 1980, y: 780, targetFloor: 5 }, settlement: { x: 1980, y: 1100, width: 780, height: 510, name: "Bastião das Chamas", theme: "magma" }, lore: "O coração ardente do mundo, lar de dracos ancestrais e do tirano primordial Vulcanus." },
+    { id: 1, name: "Andar 1 · Cidadela Lunar", danger: "Baixo", reqLevel: 1, spawn: { x: 1180, y: 840 }, portal: { x: 1180, y: 1160, targetFloor: 2, reqLevel: 10 }, returnPortal: null, settlement: { x: 1180, y: 840, width: 780, height: 510, name: "Cidadela Lunar", theme: "lunar" }, lore: "O refúgio dos Filhos da Lua sob a proteção dos muros ancestrais." },
+    { id: 2, name: "Andar 2 · Vila do Bosque", danger: "Médio", reqLevel: 10, spawn: { x: 1720, y: 1050 }, portal: { x: 1720, y: 1370, targetFloor: 3, reqLevel: 22 }, returnPortal: { x: 1720, y: 730, targetFloor: 1 }, settlement: { x: 1720, y: 1050, width: 780, height: 510, name: "Vila Raiz-Funda", theme: "forest" }, lore: "Árvores milenares cujas raízes sussurram avisos sobre o avanço da teia sombria." },
+    { id: 3, name: "Andar 3 · Fortaleza em Ruínas", danger: "Alto", reqLevel: 22, spawn: { x: 1040, y: 1260 }, portal: { x: 1040, y: 1580, targetFloor: 4, reqLevel: 35 }, returnPortal: { x: 1040, y: 940, targetFloor: 2 }, settlement: { x: 1040, y: 1260, width: 780, height: 510, name: "Bastião de Cinza", theme: "ruins" }, lore: "Vestígios de uma fortaleza que ruiu quando o fogo dos saqueadores consumiu a cidadela." },
+    { id: 4, name: "Andar 4 · Cripta Ancestral", danger: "Elite", reqLevel: 35, spawn: { x: 2060, y: 980 }, portal: { x: 2060, y: 1300, targetFloor: 5, reqLevel: 50 }, returnPortal: { x: 2060, y: 660, targetFloor: 3 }, settlement: { x: 2060, y: 980, width: 780, height: 510, name: "Santuário Ancestral", theme: "crypt" }, lore: "Mausoléu dos primeiros arcanistas de Asteria, guardado por golens petrificados." },
+    { id: 5, name: "Andar 5 · Cavernas de Cristal", danger: "Místico", reqLevel: 50, spawn: { x: 1240, y: 1420 }, portal: { x: 1240, y: 1740, targetFloor: 6, reqLevel: 68 }, returnPortal: { x: 1240, y: 1100, targetFloor: 4 }, settlement: { x: 1240, y: 1420, width: 780, height: 510, name: "Posto dos Cristais", theme: "crystal" }, lore: "Minas profundas irradiando luz de ametista onde espectros cósmicos vagueiam." },
+    { id: 6, name: "Andar 6 · Forja do Dragão", danger: "Extremo", reqLevel: 68, spawn: { x: 1980, y: 1100 }, portal: { x: 1980, y: 1420, targetFloor: 7, reqLevel: 88 }, returnPortal: { x: 1980, y: 780, targetFloor: 5 }, settlement: { x: 1980, y: 1100, width: 780, height: 510, name: "Bastião das Chamas", theme: "magma" }, lore: "O coração ardente do mundo, lar de dracos ancestrais e do tirano primordial Vulcanus." },
+    { id: 7, name: "Andar 7 · Abismo de Obsidiana", danger: "Abissal", reqLevel: 88, spawn: { x: 1360, y: 960 }, portal: { x: 1360, y: 1280, targetFloor: 8, reqLevel: 110 }, returnPortal: { x: 1360, y: 640, targetFloor: 6 }, settlement: { x: 1360, y: 960, width: 780, height: 510, name: "Cidadela de Obsidiana", theme: "crypt" }, lore: "Uma fenda vulcânica petrificada onde apenas veteranos sobrevivem às sombras." },
+    { id: 8, name: "Andar 8 · Planície dos Titãs", danger: "Titânico", reqLevel: 110, spawn: { x: 1840, y: 1180 }, portal: { x: 1840, y: 1500, targetFloor: 9, reqLevel: 135 }, returnPortal: { x: 1840, y: 860, targetFloor: 7 }, settlement: { x: 1840, y: 1180, width: 780, height: 510, name: "Vigília dos Titãs", theme: "ruins" }, lore: "Restos colossais de guardiões antigos que moldaram os alicerces de Asteria." },
+    { id: 9, name: "Andar 9 · Santuário do Vazio", danger: "Cósmico", reqLevel: 135, spawn: { x: 1280, y: 1100 }, portal: { x: 1280, y: 1420, targetFloor: 10, reqLevel: 165 }, returnPortal: { x: 1280, y: 780, targetFloor: 8 }, settlement: { x: 1280, y: 1100, width: 780, height: 510, name: "Observatório Estelar", theme: "crystal" }, lore: "O limiar entre o plano mortal e o cosmos astral, tomado por espectros de pura energia." },
+    { id: 10, name: "Andar 10 · Trono Astral", danger: "Divino", reqLevel: 165, spawn: { x: 1920, y: 1040 }, portal: null, returnPortal: { x: 1920, y: 720, targetFloor: 9 }, settlement: { x: 1920, y: 1040, width: 780, height: 510, name: "Cidadela Astral", theme: "magma" }, lore: "O cume supremo de Asteria Online, reservado aos maiores heróis do servidor." },
   ],
 };
 
 const QUEST_DEFINITIONS = [
   { id: "citadel-patrol", title: "Patrulha da Cidadela", description: "Derrote criaturas próximas aos muros da Cidadela Lunar.", floor: 1, target: 5, kinds: ["boar", "wolf"], reward: { xp: 90, gold: 75, itemId: "moon-herb", qty: 2 } },
-  { id: "forest-roots", title: "Raízes do Bosque", description: "Proteja a Vila Raiz-Funda das criaturas sombrias.", floor: 2, target: 7, kinds: ["wolf", "spider", "bandit"], reward: { xp: 220, gold: 150, itemId: "mana-dew", qty: 2 } },
-  { id: "ashes-of-the-bastion", title: "Cinzas do Bastião", description: "Limpe as ruínas e recupere a rota dos mercadores.", floor: 3, target: 9, kinds: ["spider", "bandit", "wisp"], reward: { xp: 480, gold: 260, itemId: "small-gold-pouch", qty: 2 } },
-  { id: "ancestral-awakening", title: "Despertar Ancestral", description: "Vença os guardiões da cripta e encerre o ritual.", floor: 4, target: 8, kinds: ["bandit", "wisp", "golem"], reward: { xp: 850, gold: 440, itemId: "royal-gold-cache", qty: 1 } },
-  { id: "crystal-specters", title: "Ressonância Cristalina", description: "Expulse os espectros abissais das cavernas de quartzo.", floor: 5, target: 10, kinds: ["spider", "wisp", "specter"], reward: { xp: 1400, gold: 650, itemId: "crystal-dagger", qty: 1 } },
-  { id: "drake-dominion", title: "O Fogo do Tirano", description: "Enfrente as feras do magma e desafie as chamas de Vulcanus.", floor: 6, target: 12, kinds: ["golem", "wisp", "drake"], reward: { xp: 2400, gold: 1100, itemId: "fire-sword", qty: 1 } },
+  { id: "forest-roots", title: "Raízes do Bosque", description: "Proteja a Vila Raiz-Funda das criaturas sombrias.", floor: 2, target: 7, kinds: ["wolf", "spider", "bandit"], reward: { xp: 240, gold: 150, itemId: "mana-dew", qty: 2 } },
+  { id: "ashes-of-the-bastion", title: "Cinzas do Bastião", description: "Limpe as ruínas e recupere a rota dos mercadores.", floor: 3, target: 9, kinds: ["spider", "bandit", "wisp"], reward: { xp: 520, gold: 280, itemId: "small-gold-pouch", qty: 2 } },
+  { id: "ancestral-awakening", title: "Despertar Ancestral", description: "Vença os guardiões da cripta e encerre o ritual.", floor: 4, target: 8, kinds: ["bandit", "wisp", "golem"], reward: { xp: 950, gold: 480, itemId: "royal-gold-cache", qty: 1 } },
+  { id: "crystal-specters", title: "Ressonância Cristalina", description: "Expulse os espectros abissais das cavernas de quartzo.", floor: 5, target: 10, kinds: ["spider", "wisp", "specter"], reward: { xp: 1800, gold: 750, itemId: "crystal-dagger", qty: 1 } },
+  { id: "drake-dominion", title: "O Fogo do Tirano", description: "Enfrente as feras do magma e desafie as chamas de Vulcanus.", floor: 6, target: 12, kinds: ["golem", "wisp", "drake"], reward: { xp: 3400, gold: 1300, itemId: "fire-sword", qty: 1 } },
+  { id: "obsidian-breach", title: "Fenda de Obsidiana", description: "Contenha o avanço dos Cavaleiros do Caos e Espectros no Andar 7.", floor: 7, target: 14, kinds: ["corrupted_knight", "specter", "drake"], reward: { xp: 6200, gold: 2400, itemId: "lac-dust", qty: 2 } },
+  { id: "titan-trial", title: "Provação dos Titãs", description: "Derrube colossos e dracos na Planície dos Titãs (Andar 8).", floor: 8, target: 16, kinds: ["golem", "corrupted_knight", "drake", "demon_lord"], reward: { xp: 10500, gold: 3800, itemId: "crystal-armor", qty: 1 } },
+  { id: "void-sanctuary", title: "Guardião do Vazio", description: "Purifique o Santuário do Vazio no Andar 9.", floor: 9, target: 18, kinds: ["crystal_scorpion", "specter", "drake", "demon_lord"], reward: { xp: 16500, gold: 5600, itemId: "lac-dust", qty: 3 } },
+  { id: "astral-throne", title: "Coroa do Trono Astral", description: "Conquiste o Andar 10 enfrentando os senhores astrais.", floor: 10, target: 20, kinds: ["specter", "drake", "demon_lord"], reward: { xp: 26000, gold: 9000, itemId: "drake-heart", qty: 1 } },
 ];
 
 function baseQuests(saved = {}) {
@@ -310,6 +318,7 @@ function snapshotPlayer(player) {
     maxMana: player.maxMana,
     level: player.level,
     xp: player.xp,
+    xpToNext: xpNeededForLevel(player.level),
     gold: player.gold,
     defense: Number(player.defense || 0),
     floor: player.floor || 1,
@@ -513,7 +522,7 @@ const SHOP_CATALOGS = {
   ],
 };
 
-const monsters = Array.from({ length: 144 }, (_, index) => createMonster(index + 1));
+const monsters = Array.from({ length: WORLD.floors.length * 24 }, (_, index) => createMonster(index + 1));
 
 
 const verifiedTokens = new Map();
@@ -704,13 +713,14 @@ function deleteSavedCharacter(userId, key, name, className, accountName = "") {
   return character;
 }
 function createMonster(number) {
-  const floor = ((number - 1) % 6) + 1;
-  const region = mapRegions.regions(floor)[Math.floor((number - 1) / 6) % 3];
+  const floorCount = WORLD.floors.length;
+  const floor = ((number - 1) % floorCount) + 1;
+  const region = mapRegions.regions(floor)[Math.floor((number - 1) / floorCount) % 3];
   const allowed = region.kinds;
-  const poolIndex = (Math.floor((number - 1) / 6) + number) % allowed.length;
+  const poolIndex = (Math.floor((number - 1) / floorCount) + number) % allowed.length;
   const archetype = MONSTER_TYPES.find((item) => item.id === allowed[poolIndex]) || MONSTER_TYPES[0];
   const elite = number % 6 === 0 || archetype.id === "demon_lord" || (floor >= 5 && number % 3 === 0);
-  const floorScale = (1 + (floor - 1) * 0.35) * region.scale;
+  const floorScale = (1 + (floor - 1) * 0.48) * region.scale;
   const hp = Math.round(archetype.hp * floorScale * (elite ? 1.55 : 1));
   const goldMin = archetype.gold?.[0] || 3;
   const goldMax = archetype.gold?.[1] || goldMin + 4;
@@ -944,6 +954,7 @@ function publicPlayer(player) {
     dead: Boolean(player.dead),
     level: player.level,
     xp: player.xp,
+    xpToNext: xpNeededForLevel(player.level),
     gold: player.gold,
     defense: playerDefense(player),
     floor: player.floor || 1,
@@ -1059,7 +1070,7 @@ function allocateAttribute(player, attribute) {
     return false;
   }
   player.attributes = playerAttributes(player);
-  player.attributes[attribute] = Math.min(50, Number(player.attributes[attribute] || 0) + 1);
+  player.attributes[attribute] = Math.min(150, Number(player.attributes[attribute] || 0) + 1);
   player.talentPoints = Math.max(0, Number(player.talentPoints || 0) - 1);
   if (attribute === "vitality") {
     player.maxHp += 8;
@@ -1298,8 +1309,8 @@ function lootCorpse(player, corpseId, takeAll = false, itemUid = null, lootGold 
 }
 
 function xpNeededForLevel(level) {
-  if (level <= 1) return 40;
-  return Math.round(40 * Math.pow(1.15, level - 1) + level * 20);
+  const safeLevel = Math.max(1, Math.floor(Number(level || 1)));
+  return Math.round(50 + (safeLevel - 1) * 45 + Math.pow(safeLevel - 1, 2) * 14);
 }
 
 function processLevelUps(player) {
@@ -1855,7 +1866,7 @@ function depotWithdrawItem(player, itemUid) {
     existing.qty = Number(existing.qty || 1) + Number(item.qty || 1);
   } else {
     if ((player.inventory || []).length >= 48) {
-      addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia (24/24)" });
+      addEffect({ type: "hit", x: player.x, y: player.y, text: "Mochila cheia (48/48)" });
       return false;
     }
     player.inventory.push({ ...item, uid: item.uid || crypto.randomUUID() });
@@ -2413,7 +2424,7 @@ function forgeUpgradeItem(player, targetUid) {
 function changeFloor(player, floor) {
   if (!player) return;
   if (!Number.isFinite(Number(floor))) return;
-  const nextFloor = clamp(Math.round(Number(floor || 1)), 1, 6);
+  const nextFloor = clamp(Math.round(Number(floor || 1)), 1, WORLD.floors.length);
   if ((player.floor || 1) === nextFloor) return;
   const targetCfg = floorConfig(nextFloor);
   const isSmokeOrAdmin = isTestCharacter(player.name, player) || canUseDevCommands(player);

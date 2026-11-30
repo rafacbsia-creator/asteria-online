@@ -11,8 +11,8 @@ const {
   serializeHuntingTasksForClient,
 } = require("./tasks");
 
-test("tasks repetíveis cobrem os 6 andares e exigem nível mínimo", () => {
-  assert.equal(HUNTING_TASKS.length, 6);
+test("tasks repetíveis cobrem os 10 andares e exigem nível mínimo", () => {
+  assert.equal(HUNTING_TASKS.length, 10);
   const initial = normalizeHuntingTasks();
   const blocked = startHuntingTask(initial, "task-floor-3", 5);
   assert.equal(blocked.ok, false);
@@ -65,6 +65,6 @@ test("progresso de task conta apenas monstros do andar e tipo corretos e libera 
   assert.equal(cancelled.state.activeTaskId, null);
 
   const clientView = serializeHuntingTasksForClient(cancelled.state);
-  assert.equal(clientView.tasks.length, 6);
+  assert.equal(clientView.tasks.length, 10);
   assert.equal(clientView.taskPoints, 1);
 });
